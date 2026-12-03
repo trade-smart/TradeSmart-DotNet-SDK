@@ -53,7 +53,10 @@ public sealed class InstrumentsUnitTests
         using var env = TestEnvironment.Create(
             new Dictionary<string, string?> { ["LOCALAPPDATA"] = "/data\\local" }, Platform.Windows);
 
-        Assert.Equal(Path.GetFullPath($"{Sep}data{Sep}local{Sep}tradesmart{Sep}Cache"), CacheFolder.Resolve(env));
+        // A rooted path without a drive takes the drive of the folder it is resolved against: the environment's
+        // current folder, as CacheFolder does (not the test process's, which may be on another drive on Windows).
+        Assert.Equal(
+            Path.GetFullPath($"{Sep}data{Sep}local{Sep}tradesmart{Sep}Cache", env.CurrentDirectory), CacheFolder.Resolve(env));
     }
 
     [Fact]
@@ -62,7 +65,7 @@ public sealed class InstrumentsUnitTests
         using var env = TestEnvironment.Create(
             new Dictionary<string, string?> { ["XDG_CACHE_HOME"] = "/xdg/cache" }, Platform.Posix);
 
-        Assert.Equal(Path.GetFullPath("/xdg/cache/tradesmart"), CacheFolder.Resolve(env));
+        Assert.Equal(Path.GetFullPath("/xdg/cache/tradesmart", env.CurrentDirectory), CacheFolder.Resolve(env));
     }
 
     [Theory]
