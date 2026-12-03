@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>TradeSmart</AssemblyName>
+    <RootNamespace>TradeSmartOnline.Sdk</RootNamespace>
+
+    <PackageId>TradeSmart</PackageId>
+    <Title>TradeSmart SDK for .NET</Title>
+    <Description>Official TradeSmart API V2 SDK for .NET</Description>
+    <PackageTags>tradesmart;trading;broker;api;sdk;websocket;algo-trading;india</PackageTags>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <!-- The project URL on the package page: the tagged "open an account" link (SignupLinkTests pins it). -->
+    <PackageProjectUrl>https://signup.tradesmartonline.in/?utm_source=DotNetSDK&amp;utm_medium=Organic&amp;utm_campaign=SDK_Open_Demat&amp;utm_content=registry_sidebar&amp;channel=Organic&amp;platform=web</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/trade-smart/TradeSmart-DotNet-SDK</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../icon.png" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="../../NOTICE" Pack="true" PackagePath="/" Visible="false" />
+    <!-- README.md is written with the documentation; packing needs it. -->
+    <None Include="../../README.md" Pack="true" PackagePath="/" Visible="false" Condition="Exists('../../README.md')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TradeSmart.Tests" />
+    <InternalsVisibleTo Include="TradeSmart.Tool" />
+    <!-- The live-order driver (tests/TradeSmart.LiveDriver, test code, never packed): it records each response body
+         through the client's transport seam, which the protocol needs and the public API does not carry. -->
+    <InternalsVisibleTo Include="TradeSmart.LiveDriver" />
+  </ItemGroup>
+
+</Project>

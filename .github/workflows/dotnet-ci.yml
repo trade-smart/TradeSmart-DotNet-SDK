@@ -1,0 +1,151 @@
+name: .NET CI
+
+# The .NET SDK's checks. Linux runs the Docker gates a developer runs (sdk-dotnet/compose.yaml): the
+# `deps` service fills the NuGet volume, then the test services run without a network on .NET 10
+# (`dev`: format, Release build, tests with the coverage floor, the live suite's offline tests, the
+# Native AOT smoke test, the hi-IN and de-DE culture runs, pack, the SBOMs, the package check and the
+# files the release attests) and on the .NET 11 runtime (`dotnet11`). Windows (the primary platform)
+# runs the whole suite on .NET 10 and on .NET 11, macOS on .NET 10, on every push and pull request
+# (the repository is public: macOS minutes are free). Every restore is locked (the committed
+# packages.lock.json files; nuget.config allows nuget.org only). Every job first proves it uses
+# exactly the global.json SDK (scripts/sdk-version-check.sh),
+# and the Windows jobs run the two access-list tests by name (a skip fails). Each job stops after
+# 30 minutes. Nothing here sets a live-test variable or a credential:
+# CI runs the offline suite only.
+on:
+  pull_request:
+    paths:
+      - "sdk-dotnet/**"
+      - "specifications/**"
+      - "docs/**"
+      - "*.md" # root README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT
+      - ".github/**"
+  push:
+    branches: [main]
+    tags: ["v*"] # a release tag runs every job (path filters do not apply to tags)
+    paths:
+      - "sdk-dotnet/**"
+      - "specifications/**"
+      - "docs/**"
+      - "*.md" # root README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT
+      - ".github/**"
+  workflow_dispatch: # manual run from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dotnet-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: sdk-dotnet
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [dev, dotnet11]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The NuGet packages are the compose project's named volume `nuget` (sdk-dotnet_nuget). CI
+      # creates that volume first as a bind mount of ~/.nuget-docker, which actions/cache restores
+      # here and saves after the job, so `deps` downloads only what the cached copy lacks. The key
+      # changes with the central package versions, the project and lock files, the package sources,
+      # the local tools and the pinned SDK; every matrix job shares it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget-docker
+          key: dotnet-nuget-docker-${{ hashFiles('sdk-dotnet/Directory.Packages.props', 'sdk-dotnet/**/*.csproj', 'sdk-dotnet/**/packages.lock.json', 'sdk-dotnet/nuget.config', 'sdk-dotnet/dotnet-tools.json', 'sdk-dotnet/global.json', 'sdk-dotnet/compose.yaml') }}
+          restore-keys: dotnet-nuget-docker-
+      - run: mkdir -p "$HOME/.nuget-docker" && docker volume create --driver local --opt type=none --opt o=bind --opt device="$HOME/.nuget-docker" sdk-dotnet_nuget
+      - run: docker compose build deps ${{ matrix.service }}
+      # The image selects exactly the global.json SDK (rollForward disable), before anything restores or builds.
+      - run: docker compose run --rm ${{ matrix.service }} sh scripts/sdk-version-check.sh
+      # The only build service with a network, in locked mode: a restore that would change a
+      # committed packages.lock.json fails (NU1004) instead of rewriting it.
+      - run: docker compose run --rm -e RESTORE_LOCKED_MODE=true deps
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev sh -c "dotnet format --verify-no-changes && dotnet format tests/TradeSmart.LiveTests --verify-no-changes && dotnet format tests/TradeSmart.AotSmoke --verify-no-changes"
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev sh -c "dotnet build -c Release --no-restore && dotnet build tests/TradeSmart.LiveTests -c Release --no-restore"
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev sh -c "rm -f TestResults/tradesmart.cobertura.xml && dotnet test -c Release --no-restore --coverage --coverage-output-format cobertura --coverage-output tradesmart.cobertura.xml && dotnet msbuild tests/TradeSmart.Tests -t:CoverageFloor -p:Configuration=Release -nologo"
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev dotnet test tests/TradeSmart.LiveTests -c Release --no-restore # offline tests only
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev sh -c "dotnet publish tests/TradeSmart.AotSmoke -c Release --no-restore -o tests/TradeSmart.AotSmoke/bin/aot && tests/TradeSmart.AotSmoke/bin/aot/TradeSmart.AotSmoke"
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev dotnet test -c Release --no-restore -- --culture hi-IN
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev dotnet test -c Release --no-restore -- --culture de-DE
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev dotnet pack -c Release --no-restore
+      # The CycloneDX SBOMs look each package up on nuget.org, so `deps` writes them.
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm deps sh scripts/sbom.sh
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev sh scripts/package-check.sh # the packages, nuspecs, symbols and SBOMs
+      # The files the release attests and attaches to the GitHub Release, collected as it does.
+      - if: matrix.service == 'dev'
+        run: docker compose run --rm dev sh scripts/release-assets.sh
+      - if: matrix.service == 'dotnet11'
+        run: docker compose run --rm dotnet11 dotnet test -c Release --no-restore # the net10.0 build on the .NET 11 runtime
+
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            runtime: "10"
+          - os: windows-latest
+            runtime: "11"
+          - os: macos-latest
+            runtime: "10"
+    name: test (${{ matrix.os }}, .NET ${{ matrix.runtime }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The SDK global.json pins builds every run (rollForward disable: exactly that SDK, never a
+      # newer one preinstalled on the runner; the check below fails otherwise); the .NET 11 run also
+      # installs the .NET 11 SDK (its runtime) and runs the same net10.0 build on it, as an upgrading
+      # user does (DOTNET_ROLL_FORWARD=LatestMajor: the highest installed major; the dotnet11 Docker
+      # service, whose only runtime is .NET 11, sets Major).
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: sdk-dotnet/global.json
+          dotnet-version: ${{ matrix.runtime == '11' && '11.0.x' || '' }}
+      - run: sh scripts/sdk-version-check.sh
+        shell: bash
+      - run: dotnet --list-runtimes
+      # Locked: from the committed packages.lock.json files, or the job fails.
+      - run: dotnet restore TradeSmart.slnx --locked-mode
+      - run: dotnet build -c Release --no-restore
+      - if: matrix.runtime == '10'
+        run: dotnet test -c Release --no-build
+      - if: matrix.runtime == '11'
+        run: dotnet test -c Release --no-build
+        env:
+          DOTNET_ROLL_FORWARD: LatestMajor
+      # The owner-only access-list tests of the token and saved-keys files skip on Linux and macOS, so
+      # only Windows runs them: by name, each result printed, a skip counted as a failure and at least
+      # the two of them required (a rename that drops one fails), so this log proves they passed.
+      - if: runner.os == 'Windows'
+        run: dotnet test -c Release --no-build --project tests/TradeSmart.Tests -- --filter-method '*.TokenFileTests.WriteOnWindowsGivesTheFileAnOwnerOnlyAccessListWithNothingInherited' --filter-method '*.KeyFileTests.SaveOnWindowsGivesTheFileAnOwnerOnlyAccessListWithNothingInherited' --fail-skips on --minimum-expected-tests 2 --output Detailed
+        shell: bash
+        env:
+          DOTNET_ROLL_FORWARD: ${{ matrix.runtime == '11' && 'LatestMajor' || 'Minor' }}

@@ -1,0 +1,2 @@
+# The image needs no build context: compose.yaml mounts the repository at run time.
+**

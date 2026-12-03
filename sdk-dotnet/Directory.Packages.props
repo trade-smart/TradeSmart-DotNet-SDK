@@ -1,0 +1,16 @@
+<Project>
+  <!-- Central package versions, pinned exactly. -->
+  <ItemGroup>
+    <!-- The one runtime dependency of the TradeSmart package. -->
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <!-- Build-time only (PrivateAssets="all"). -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.6.0" />
+    <!-- Tests only. -->
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
+    <!-- Tests only: DocsCompileTests compiles the documentation's C# blocks (the logging page uses the console logger). -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.15" />
+  </ItemGroup>
+</Project>

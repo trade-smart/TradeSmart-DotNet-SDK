@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    An xUnit v3 test project that tests a small strategy against the offline broker: no account, keys, network or open
+    market. Built with the solution so it always matches the API. `dotnet run` in examples/OfflineBroker always runs its
+    tests, with or without the two "false" lines below (a copy outside this repository first needs the xunit.v3
+    version and the TradeSmart package reference listed below to build).
+
+    The SDK's own suite (tests/TradeSmart.Tests) compiles and runs these tests, so the two lines below that say "false"
+    keep the solution-level `dotnet test` from running them a second time. To use `dotnet test` in your own copy,
+    outside this repository:
+      - remove those two lines;
+      - give xunit.v3 a version (this repository pins versions centrally, in Directory.Packages.props), for example
+        PackageReference Include="xunit.v3" Version="4.0.3";
+      - replace the ProjectReference with PackageReference Include="TradeSmart" Version="2.2.0";
+      - on the .NET 10 SDK, add a global.json beside it with  { "test": { "runner": "Microsoft.Testing.Platform" } }.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
+    <RootNamespace>OfflineBrokerExample</RootNamespace>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/TradeSmart/TradeSmart.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+version: 2
+updates:
+  # The NuGet packages of sdk-dotnet/ (central versions in Directory.Packages.props). The TradeSmart
+  # package has exactly one runtime dependency (Microsoft.Extensions.Logging.Abstractions); a
+  # proposed update to it changes the floor every user gets, so review it as a release change.
+  # Every project restores from its committed packages.lock.json in locked mode: an update must
+  # carry the refreshed lock files (`docker compose run --rm deps` writes them), or CI fails.
+  - package-ecosystem: nuget
+    directory: /sdk-dotnet
+    schedule:
+      interval: weekly
+  # The .NET SDK base images of sdk-dotnet/Dockerfile (pinned by exact patch tag and digest, so
+  # digest updates are proposed too). Each stage is one .NET line (10 is the floor, 11 the newest
+  # runtime), so only in-line updates are proposed, never a move to another major version. A new
+  # .NET 10 SDK tag must also change global.json (rollForward disable), or CI fails.
+  - package-ecosystem: docker
+    directory: /sdk-dotnet
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: dotnet/sdk
+        update-types: ["version-update:semver-major"]
+  # The SHA-pinned actions of .github/workflows/dotnet-ci.yml and dotnet-release.yml (the
+  # `# vX.Y.Z` comments follow).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

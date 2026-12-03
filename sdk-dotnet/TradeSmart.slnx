@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TradeSmart/TradeSmart.csproj" />
+    <Project Path="src/TradeSmart.Tool/TradeSmart.Tool.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TradeSmart.LiveDriver.Offline/TradeSmart.LiveDriver.Offline.csproj" />
+    <Project Path="tests/TradeSmart.LiveDriver/TradeSmart.LiveDriver.csproj" />
+    <Project Path="tests/TradeSmart.Tests/TradeSmart.Tests.csproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/Analytics/Analytics.csproj" />
+    <Project Path="examples/Greeks/Greeks.csproj" />
+    <Project Path="examples/GttTestAccount/GttTestAccount.csproj" />
+    <Project Path="examples/LiveOptionChainExample/LiveOptionChainExample.csproj" />
+    <Project Path="examples/Login/Login.csproj" />
+    <Project Path="examples/OcoExit/OcoExit.csproj" />
+    <Project Path="examples/OfflineBroker/OfflineBroker.csproj" />
+    <Project Path="examples/PlaceAndCancelTestAccount/PlaceAndCancelTestAccount.csproj" />
+    <Project Path="examples/ReadAccount/ReadAccount.csproj" />
+    <Project Path="examples/SlicedOrderTestAccount/SlicedOrderTestAccount.csproj" />
+    <Project Path="examples/StreamTouchline/StreamTouchline.csproj" />
+    <Project Path="examples/UiPattern/UiPattern.csproj" />
+  </Folder>
+</Solution>

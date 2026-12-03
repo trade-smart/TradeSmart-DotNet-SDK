@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Native AOT smoke test (design 7.14): a tiny console program that uses the TradeSmart library the way an AOT-built
+    trading bot does, published with PublishAot and run. The publish turns every trimming and AOT warning into an error
+    (TreatWarningsAsErrors in Directory.Build.props), and the run proves the AOT-compiled code works: it prints "ok" and
+    exits 0, or prints what failed and exits 1. Not in TradeSmart.slnx: the deps service restores it for linux-x64, and
+    the gate line in compose.yaml's header publishes and runs it.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TradeSmartOnline.Sdk.AotSmoke</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <!-- Linux in Docker (the dev image has the C toolchain). Set here, not with -r, so the TradeSmart project it
+         references is restored and built as everywhere else (a -r on the command line would flow to it). -->
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- A program, not a library: XML docs optional (the file stays on for IDE0005). -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/TradeSmart/TradeSmart.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The contract's own GetQuotes fixture, parsed through the public API. -->
+    <EmbeddedResource Include="../../../specifications/test-fixtures/get_quotes_success.json" LogicalName="get_quotes_success.json" />
+  </ItemGroup>
+
+</Project>

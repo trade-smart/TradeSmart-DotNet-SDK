@@ -1,0 +1,361 @@
+name: Release to nuget.org
+
+# Pushing a tag "vX.Y.Z" builds that tag and publishes both .NET packages, TradeSmart (the library)
+# and TradeSmart.Tool (the login command), to nuget.org. A manual run does the same for an existing
+# tag. The tag job refuses a tag that differs from the Directory.Build.props version (and any
+# prerelease); the verify jobs run the Docker gates on Linux (.NET 10 and the .NET 11 runtime, the
+# Native AOT smoke test) and the whole suite on Windows (the two access-list tests again by name, a
+# skip fails); every build job first checks it has exactly the global.json SDK (rollForward
+# disable, scripts/sdk-version-check.sh). The build job, which holds no credential (contents: read
+# only), restores in locked mode (the committed packages.lock.json files), packs both packages from
+# this run's commit, writes their CycloneDX SBOMs, checks them (package-check --release: contents,
+# metadata, the logging dependency floor, the repository commit, SourceLink and the SBOMs),
+# collects the packages, the symbols package, the assemblies inside them and the SBOMs, and passes
+# them on as an artifact with their SHA-256 list as a job output. The publish job waits for a
+# reviewer to approve the "nuget" environment (the one human step) and runs no build code: it
+# refuses an already published GitHub Release for the tag (the files go to a draft), checks the
+# artifact holds exactly the seven files with build's SHA-256 list, attests their build
+# provenance, keeps them as this attempt's artifact, and only then pushes the packages; it fails if
+# a package was already on nuget.org (pushed by an earlier attempt, maybe with other bytes). The
+# release-assets job, the only one that can write to the repository and which builds nothing, then
+# attaches exactly that artifact to the draft Release.
+#
+# nuget.org Trusted Publishing: no API key is stored anywhere. NuGet/login exchanges the publish
+# job's GitHub OIDC token for a temporary API key (valid for one hour, used once, right before the
+# push); the nuget.org trusted publishing policy names this repository, this workflow file
+# (dotnet-release.yml) and the environment "nuget". The only setting is NUGET_USER, the nuget.org
+# profile name that owns the policy (an environment secret, as nuget.org recommends; not a key).
+# Only the publish job can request the OIDC token, and it checks out, restores and builds nothing.
+# The job token reaches only the two GitHub Release steps (read in publish, write in release-assets).
+# Every build here restores online from an empty package folder (no cache is restored), in locked
+# mode, and starts clean. Nothing runs outside the .NET SDK's own repository.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, for example v2.2.0"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-nuget
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+defaults:
+  run:
+    working-directory: sdk-dotnet
+
+jobs:
+  tag:
+    if: github.repository == 'trade-smart/TradeSmart-DotNet-SDK'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # A manual run must start from the tag itself (Run workflow -> Use workflow from: the tag), so
+      # this workflow file is the tag's own, not a branch's. Every job builds this run's commit
+      # (github.sha); a tag that now points elsewhere (force-moved) is refused. A checkout of a SHA
+      # ref fetches no tag, so the step fetches the tag explicitly before resolving it.
+      - name: Check the run starts from the tag and the tag matches the project version
+        run: |
+          if [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
+            echo "::error::This run starts from $GITHUB_REF; start it from refs/tags/$TAG"
+            exit 1
+          fi
+          git fetch --depth=1 --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+          tagged=$(git rev-parse "refs/tags/$TAG^{commit}")
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::Tag $TAG points at $tagged, not at this run's commit $GITHUB_SHA"
+            exit 1
+          fi
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n 1)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match the Directory.Build.props version $version"
+            exit 1
+          fi
+          case "$version" in *-*)
+            echo "::error::$version is a prerelease: this workflow publishes releases only"
+            exit 1
+          esac
+
+  verify:
+    needs: tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # The Docker gates, as dotnet-ci.yml runs them, from an empty NuGet volume (no cache).
+      - run: docker compose build deps dev dotnet11
+      # Both images select exactly the global.json SDK (rollForward disable) before anything builds.
+      - run: docker compose run --rm dev sh scripts/sdk-version-check.sh
+      - run: docker compose run --rm dotnet11 sh scripts/sdk-version-check.sh
+      # The only build service with a network, in locked mode (the committed packages.lock.json).
+      - run: docker compose run --rm -e RESTORE_LOCKED_MODE=true deps
+      - run: docker compose run --rm dev sh -c "dotnet format --verify-no-changes && dotnet build -c Release --no-restore"
+      - run: docker compose run --rm dev sh -c "rm -f TestResults/tradesmart.cobertura.xml && dotnet test -c Release --no-restore --coverage --coverage-output-format cobertura --coverage-output tradesmart.cobertura.xml && dotnet msbuild tests/TradeSmart.Tests -t:CoverageFloor -p:Configuration=Release -nologo"
+      - run: docker compose run --rm dev sh -c "dotnet publish tests/TradeSmart.AotSmoke -c Release --no-restore -o tests/TradeSmart.AotSmoke/bin/aot && tests/TradeSmart.AotSmoke/bin/aot/TradeSmart.AotSmoke"
+      - run: docker compose run --rm dotnet11 dotnet test -c Release --no-restore
+
+  verify-windows:
+    needs: tag
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: sdk-dotnet/global.json
+      - run: sh scripts/sdk-version-check.sh
+        shell: bash
+      - run: dotnet restore TradeSmart.slnx --locked-mode
+      - run: dotnet test -c Release --no-restore
+      # The two access-list tests skip off Windows: by name here, a skip fails (as in dotnet-ci.yml).
+      - run: dotnet test -c Release --no-build --project tests/TradeSmart.Tests -- --filter-method '*.TokenFileTests.WriteOnWindowsGivesTheFileAnOwnerOnlyAccessListWithNothingInherited' --filter-method '*.KeyFileTests.SaveOnWindowsGivesTheFileAnOwnerOnlyAccessListWithNothingInherited' --fail-skips on --minimum-expected-tests 2 --output Detailed
+        shell: bash
+
+  # Builds the release files from this run's commit, holding no credential: no OIDC token, no
+  # attestation right, no environment, no repository write. Everything that runs build code (the
+  # restored packages' MSBuild targets, the SDK pack, the CycloneDX tool, the repository's scripts)
+  # runs here, so none of it can request the nuget.org publishing token or touch the files after
+  # they are attested. A re-run of this job repacks: new bytes, a new artifact.
+  build:
+    needs: [verify, verify-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact: release-build-${{ github.run_attempt }}
+      sha256: ${{ steps.sums.outputs.sha256 }}
+    steps:
+      # The full history is not needed: SourceLink reads the commit and the origin URL of this
+      # checkout (https://github.com/trade-smart/TradeSmart-DotNet-SDK).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: sdk-dotnet/global.json
+      # The packages are built with exactly the SDK every gate used (global.json), or nothing is.
+      - run: sh scripts/sdk-version-check.sh
+        shell: bash
+      # CI=true (set by GitHub) turns on ContinuousIntegrationBuild (Directory.Build.props):
+      # deterministic paths in the PDBs. No tests here: the verify jobs ran them on this commit.
+      # Locked: exactly the packages (and content hashes) of the committed lock files.
+      - run: dotnet restore TradeSmart.slnx --locked-mode
+      - run: dotnet pack -c Release --no-restore
+      # The CycloneDX SBOM of each package (the tool pinned in dotnet-tools.json; it looks the
+      # packages up on nuget.org).
+      - run: sh scripts/sbom.sh
+      # Every file to push, its metadata, the commit (GITHUB_SHA), SourceLink and the SBOMs.
+      - run: sh scripts/package-check.sh --release
+      # bin/release/: both packages and the symbols package as packed, the two assemblies inside
+      # them (nuget.org repository-signs each .nupkg it serves, which changes its bytes but not the
+      # assemblies, so a downloaded package's DLL still verifies) and the two SBOMs.
+      - run: sh scripts/release-assets.sh
+      # The SHA-256 list of the seven files, passed to publish as a job output (not inside the
+      # artifact), which checks the downloaded files against it before it attests them.
+      - name: SHA-256 list of the release files
+        id: sums
+        run: |
+          {
+            echo "sha256<<SHA256_END"
+            (cd bin/release && sha256sum -- *)
+            echo "SHA256_END"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-build-${{ github.run_attempt }}
+          path: sdk-dotnet/bin/release/
+          if-no-files-found: error
+
+  # Publishes the files build made. It holds the OIDC token (nuget.org Trusted Publishing and the
+  # build provenance attestation) and so runs no build code: no checkout, no restore, no pack, no
+  # dotnet tool, no repository script. It downloads build's artifact, checks it holds exactly the
+  # seven files of the tag's version with the SHA-256 list build passed on, attests exactly those
+  # files, keeps them as this attempt's artifact for release-assets, and only then pushes. A
+  # re-run of this job alone reuses build's artifact (the same bytes); a package an earlier
+  # attempt pushed is still refused below.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/TradeSmart
+    outputs:
+      artifact: release-files-${{ github.run_attempt }}
+    permissions:
+      contents: read
+      id-token: write # nuget.org Trusted Publishing and the build provenance attestation
+      attestations: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      # The attested files go to a draft Release (run book, "Each release", step 3): assets can
+      # no longer be added once a Release is published if the repository makes releases
+      # immutable. An already published Release for the tag is refused here, before anything leaves
+      # the runner (a draft or no Release passes; release-assets requires the draft).
+      - name: Refuse an already published GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "::error::GitHub Release $TAG is already published: the release files go to a draft (run book, Each release, step 3)"
+            exit 1
+          fi
+      # Only the dotnet CLI, for the push below (no project here: nothing is restored or built),
+      # at exactly the global.json version (the test suite keeps the two equal).
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.404
+      # Without a global.json, dotnet picks the newest SDK on the runner (setup-dotnet installs
+      # beside the preinstalled ones). This one, in the workspace the push runs from, selects
+      # exactly 10.0.404 with rollForward disable: the push uses that SDK or fails.
+      - name: Select exactly the installed SDK for the push
+        run: |
+          printf '%s\n' '{"sdk":{"version":"10.0.404","rollForward":"disable"}}' > global.json
+          dotnet --version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: release-files
+      # Exactly the seven files of the tag's version (the tag job proved the tag is v<Version>),
+      # nothing else (a directory included), and each with the SHA-256 build listed.
+      - name: Check the build artifact against the file set and the SHA-256 list
+        env:
+          SHA256_LIST: ${{ needs.build.outputs.sha256 }}
+        run: |
+          version="${TAG#v}"
+          expected=$(printf '%s\n' "TradeSmart.$version.nupkg" "TradeSmart.$version.snupkg" "TradeSmart.Tool.$version.nupkg" "TradeSmart.dll" "TradeSmart.Tool.dll" "TradeSmart.$version.cdx.json" "TradeSmart.Tool.$version.cdx.json" | LC_ALL=C sort)
+          found=$(cd release-files && find . -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
+          if [ "$found" != "$expected" ]; then
+            echo "::error::The build artifact does not hold exactly the 7 release files of $TAG; found: $(echo $found)"
+            exit 1
+          fi
+          listed=$(printf '%s\n' "$SHA256_LIST" | sed 's/^[0-9a-f]\{64\} [ *]//' | LC_ALL=C sort)
+          if [ "$listed" != "$expected" ]; then
+            echo "::error::The SHA-256 list from build does not name exactly the 7 release files of $TAG"
+            exit 1
+          fi
+          (cd release-files && printf '%s\n' "$SHA256_LIST" | sha256sum --check --strict -)
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-files/*
+      # The attested files of this attempt, kept before the push: release-assets attaches them
+      # (the artifact name the job output passes on), and after a partial push they are the
+      # pushed bytes of the packages this attempt pushed (run book, "Each release", step 5).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files-${{ github.run_attempt }}
+          path: release-files/
+          if-no-files-found: error
+      # The temporary API key, requested right before the push (it is valid for one hour).
+      - name: NuGet login (OIDC to a temporary API key)
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      # Exactly the attested packages. A version on nuget.org can never be replaced (only
+      # unlisted), so a package that is already there is skipped instead of failing the push.
+      # Pushing a .nupkg also pushes the .snupkg beside it (the library's symbols). A package
+      # counts as pushed by this run only when the log says "Your package was pushed." and never
+      # "already exists at feed" (a skipped duplicate): an earlier attempt may have pushed other
+      # bytes (a re-run of build repacks), and nuget.org's repository-signed copy cannot be
+      # compared with these files. pipefail: a push that fails (a 403, a network error) stops the
+      # step at once (--skip-duplicate exits 0 on a duplicate), instead of tee's status hiding it
+      # and the next package being pushed.
+      - name: Push both packages
+        id: push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          set -o pipefail
+          pushed_all=true
+          log="$RUNNER_TEMP/push.log"
+          for package in release-files/*.nupkg; do
+            dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate 2>&1 | tee "$log"
+            if grep -q "already exists at feed" "$log" || ! grep -q "Your package was pushed." "$log"; then
+              echo "::warning::$(basename "$package") was not pushed by this run (already on nuget.org)"
+              pushed_all=false
+            fi
+          done
+          echo "pushed_all=$pushed_all" >> "$GITHUB_OUTPUT"
+      # Refuse, never attach possibly other files: an earlier attempt pushed (some of) these
+      # packages, so its bytes may not be this attempt's; release-assets then does not run (run
+      # book, "Each release", step 5).
+      - if: steps.push.outputs.pushed_all != 'true'
+        run: |
+          echo "::error::A package was already on nuget.org, so this run's files may not be the pushed ones and none is attached; see the run book (Each release, step 5)"
+          exit 1
+
+  # Attaches the seven attested files of the publish attempt that pushed both packages (its
+  # release-files-<attempt> artifact, named by the job output) to the draft GitHub Release of the
+  # tag. The only job that can write to the repository: no checkout, no restore, no build, no
+  # third-party tool, only the artifact and the GitHub CLI. Re-run this job alone ("Re-run failed
+  # jobs") to finish an upload: it reuses the same artifact, and a file that is already attached
+  # must have the same bytes (nothing is ever replaced).
+  release-assets:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.publish.outputs.artifact }}
+          path: release-files
+      - name: Attach the attested files to the draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          count=$(find release-files -type f | wc -l)
+          if ! [ "$count" -eq 7 ]; then
+            echo "::error::expected the 7 attested files in the artifact, found $count"
+            exit 1
+          fi
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
+            echo "::error::No draft GitHub Release $TAG: create it as a draft (run book, Each release, step 3), then re-run this job"
+            exit 1
+          fi
+          attached=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          mkdir -p "$RUNNER_TEMP/attached"
+          for file in release-files/*; do
+            name=$(basename "$file")
+            if printf '%s\n' "$attached" | grep -qxF "$name"; then
+              gh release download "$TAG" --pattern "$name" --dir "$RUNNER_TEMP/attached"
+              if ! cmp -s "$file" "$RUNNER_TEMP/attached/$name"; then
+                echo "::error::$name is already attached to $TAG with other bytes; nothing is replaced"
+                exit 1
+              fi
+              echo "$name: already attached, the same bytes"
+            else
+              gh release upload "$TAG" "$file"
+            fi
+          done

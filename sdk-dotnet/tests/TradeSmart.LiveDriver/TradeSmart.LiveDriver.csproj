@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The live-order driver (specifications/live-driver.md, protocol 2): a console program the live-order harness starts
+    as `dotnet tests/TradeSmart.LiveDriver/bin/Release/net10.0/TradeSmart.LiveDriver.dll` to make this SDK's
+    state-changing calls, one SDK call per request, JSON lines on stdin and stdout, masked logs on stderr. It does
+    nothing without the harness's per-run nonce (TRADESMART_LIVE_DRIVER_RUN) and both order opt-ins
+    (TRADESMART_LIVE_TESTS=1, TRADESMART_LIVE_ORDER_TESTS=1): it exits 2 before any client exists. Test code, never
+    packed. In TradeSmart.slnx so the solution's format and build cover it; it has no tests of its own (the driver's
+    tests are in tests/TradeSmart.Tests/Unit/LiveDriver). Built in Release, not incrementally, by the build command the
+    live-order harness names (specifications/live-driver.md describes the harness and the protocol); the harness
+    refuses a dll older than any source.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>TradeSmart.LiveDriver</AssemblyName>
+    <RootNamespace>TradeSmartOnline.Sdk.LiveDriver</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <!-- Test code: XML docs optional; no AOT analysis (results are encoded by reflection over the model records). -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsAotCompatible>false</IsAotCompatible>
+    <!-- Invariant globalization: the protocol never depends on the machine's culture. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/TradeSmart/TradeSmart.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TradeSmart.Tests" />
+    <InternalsVisibleTo Include="TradeSmart.LiveDriver.Offline" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,73 @@
+<Project>
+  <!-- Build settings shared by every project in sdk-dotnet/. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>2.2.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Pinned (not latest-recommended), so the analyzer rule set, and with it the warnings-as-errors build,
+         changes only when this line does; raise it together with the SDK in global.json. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+    <UseArtifactsOutput>false</UseArtifactsOutput>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Every project restores from a committed packages.lock.json (the exact version and content hash of every direct
+         and transitive package). Restores are locked by default: one that would change a lock file fails (NU1004).
+         Only the `deps` compose service run without RESTORE_LOCKED_MODE (after a package change) writes them;
+         CI, the release and a fresh export restore in locked mode explicitly. The model generator, a file-based app
+         (scripts/GenModels.cs) that references no package, keeps no lock file. -->
+    <RestorePackagesWithLockFile Condition="'$(FileBasedProgram)' != 'true'">true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(RestoreLockedMode)' == '' And '$(FileBasedProgram)' != 'true'">true</RestoreLockedMode>
+    <!-- The vulnerability audit, explicit rather than the SDK's default: every package (direct and transitive), every
+         severity; with TreatWarningsAsErrors a known advisory fails the restore. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <Authors>TradeSmart Fintech Securities Limited</Authors>
+    <Company>TradeSmart Fintech Securities Limited</Company>
+    <Copyright>Copyright 2026 TradeSmart Fintech Securities Limited</Copyright>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CI)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!--
+    Coverage floor: the line coverage of TradeSmart.dll measured when it was set, rounded down to a whole percent.
+    Raise it with the coverage, never lower it. The coverage test run (compose.yaml, development gate) writes the
+    report TestResults/tradesmart.cobertura.xml, then the CoverageFloor target of the test project reads it and fails
+    below the floor; the gate chains the two commands, so the run fails. A report older than the built TradeSmart.dll
+    (of $(Configuration), so the gate passes Release) is stale and fails too, and the rate is compared unrounded.
+  -->
+  <PropertyGroup>
+    <TradeSmartCoverageFloor>95</TradeSmartCoverageFloor>
+    <TradeSmartCoverageReport>$(MSBuildThisFileDirectory)TestResults/tradesmart.cobertura.xml</TradeSmartCoverageReport>
+    <TradeSmartCoverageLibrary>$(MSBuildThisFileDirectory)src/TradeSmart/bin/$(Configuration)/$(TargetFramework)/TradeSmart.dll</TradeSmartCoverageLibrary>
+  </PropertyGroup>
+
+  <Target Name="CoverageFloor">
+    <Error Condition="!Exists('$(TradeSmartCoverageReport)')"
+           Text="Coverage floor: no report at $(TradeSmartCoverageReport); run dotnet test with --coverage --coverage-output-format cobertura --coverage-output tradesmart.cobertura.xml first." />
+    <Error Condition="!Exists('$(TradeSmartCoverageLibrary)')"
+           Text="Coverage floor: no built library at $(TradeSmartCoverageLibrary) (pass the test run's Configuration)." />
+    <Error Condition="$([System.IO.File]::GetLastWriteTime('$(TradeSmartCoverageReport)').Ticks) &lt; $([System.IO.File]::GetLastWriteTime('$(TradeSmartCoverageLibrary)').Ticks)"
+           Text="Coverage floor: $(TradeSmartCoverageReport) is older than $(TradeSmartCoverageLibrary): a stale report; run the coverage test run again." />
+    <XmlPeek XmlInputPath="$(TradeSmartCoverageReport)"
+             Query="/coverage/packages/package[@name='TradeSmart']/@line-rate">
+      <Output TaskParameter="Result" PropertyName="_TradeSmartLineRate" />
+    </XmlPeek>
+    <Error Condition="'$(_TradeSmartLineRate)' == ''" Text="Coverage floor: TradeSmart is not in $(TradeSmartCoverageReport)." />
+    <PropertyGroup>
+      <_TradeSmartLineExact>$([MSBuild]::Multiply($(_TradeSmartLineRate), 100))</_TradeSmartLineExact>
+      <!-- Shown rounded down to 3 places, so 94.9996% never reads as 95%. -->
+      <_TradeSmartLinePercent>$([MSBuild]::Divide($([System.Math]::Floor($([MSBuild]::Multiply($(_TradeSmartLineExact), 1000)))), 1000.0))</_TradeSmartLinePercent>
+    </PropertyGroup>
+    <Error Condition="$(_TradeSmartLineExact) &lt; $(TradeSmartCoverageFloor)"
+           Text="Coverage floor: TradeSmart.dll line coverage $(_TradeSmartLinePercent)% is below the floor of $(TradeSmartCoverageFloor)%." />
+    <Message Importance="high" Text="Coverage floor: TradeSmart.dll line coverage $(_TradeSmartLinePercent)% (floor $(TradeSmartCoverageFloor)%)." />
+  </Target>
+</Project>

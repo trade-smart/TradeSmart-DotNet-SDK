@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    TEST ONLY: the live-order driver on the offline broker, for the offline end-to-end check of the driver seam that the
+    live-order harness's own tests run (the harness and the protocol: specifications/live-driver.md). It calls the real driver's Driver.Serve (the handshake, the protocol loop, the wire tap) with a client of an
+    OfflineBroker on loopback, so nothing here can reach a network. It never reads the order opt-ins and never builds a
+    client from the environment; the harness never starts it (it starts tests/TradeSmart.LiveDriver). In TradeSmart.slnx,
+    so `deps` restores it and the solution's format and build cover it. Built in Release, not incrementally, like the
+    driver (the end-to-end test names the command).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>TradeSmart.LiveDriver.Offline</AssemblyName>
+    <RootNamespace>TradeSmartOnline.Sdk.LiveDriver.Offline</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsAotCompatible>false</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../TradeSmart.LiveDriver/TradeSmart.LiveDriver.csproj" />
+  </ItemGroup>
+
+</Project>

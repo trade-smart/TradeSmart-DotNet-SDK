@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The login command as a .NET tool: `dnx TradeSmart.Tool login` (or `dotnet tool install -g TradeSmart.Tool`, then
+    `tradesmart login`). The command itself lives in the TradeSmart library (internal, Core/Cli); this project only
+    wires the real console, browser and process into it. The assembly keeps the name TradeSmart.Tool: a tradesmart.dll
+    beside TradeSmart.dll in the tool folder would be the same file on Windows and macOS.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>TradeSmart.Tool</AssemblyName>
+    <RootNamespace>TradeSmartOnline.Sdk.Tool</RootNamespace>
+
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>tradesmart</ToolCommandName>
+    <PackageId>TradeSmart.Tool</PackageId>
+    <Title>TradeSmart login command</Title>
+    <Description>The login command of the TradeSmart SDK for .NET: log in once a day in the browser and save the access token for TradeSmart.FromEnv().</Description>
+    <PackageTags>tradesmart;trading;broker;api;sdk;login;india</PackageTags>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/trade-smart/TradeSmart-DotNet-SDK</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- The tool's own nuget.org page: what the commands do (README.md beside this file) and a link to the login
+         documentation. No account-opening link: the login command shows that itself, to a first-time user only. -->
+    <PackageProjectUrl>https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/login.md</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <!-- A tool is a framework-dependent console program, not a library: no trimming or AOT analysis. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <!-- Runs on a newer major runtime when .NET 10 is not installed (a machine with only .NET 11), as Microsoft advises
+         for tools; scripts/package-check.sh checks the packed runtimeconfig. -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../TradeSmart/TradeSmart.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../icon.png" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="../../NOTICE" Pack="true" PackagePath="/" Visible="false" />
+    <!-- Already a None item (the default items); packed as the package README. -->
+    <None Update="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

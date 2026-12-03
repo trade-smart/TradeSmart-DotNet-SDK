@@ -1,0 +1,150 @@
+# Run every development command in Docker; nothing is installed on the host.
+#   docker compose build                                              # once / after Dockerfile changes
+#   docker compose run --rm deps                                      # once / after package changes (fills the NuGet volume
+#       # and writes the packages.lock.json files: commit them; every other restore is locked, see Directory.Build.props)
+#   docker compose run --rm dev sh scripts/sdk-version-check.sh       # the SDK is exactly global.json's (CI checks it first)
+#   docker compose run --rm dev sh -c "dotnet format --verify-no-changes && dotnet format tests/TradeSmart.LiveTests --verify-no-changes && dotnet format tests/TradeSmart.AotSmoke --verify-no-changes"
+#       # format / lint: the solution, then the live suite and the AOT smoke test (not in the solution)
+#   docker compose run --rm dev sh -c "dotnet build -c Release --no-restore && dotnet build tests/TradeSmart.LiveTests -c Release --no-restore"
+#       # analyzers, nullable, AOT and public-API checks as errors; the live suite builds too
+#   docker compose run --rm dev sh -c "rm -f TestResults/tradesmart.cobertura.xml && dotnet test -c Release --no-restore --coverage --coverage-output-format cobertura --coverage-output tradesmart.cobertura.xml && dotnet msbuild tests/TradeSmart.Tests -t:CoverageFloor -p:Configuration=Release -nologo"
+#       # unit + conformance + integration with coverage, then the coverage floor (Directory.Build.props
+#       # TradeSmartCoverageFloor): the development gate's test line; fails below the floor or on a stale report
+#   docker compose run --rm dev dotnet test tests/TradeSmart.LiveTests -c Release --no-restore
+#       # the live suite's offline tests; every live test skipped (dev never receives TRADESMART_LIVE_TESTS)
+#   docker compose run --rm dev sh -c "dotnet publish tests/TradeSmart.AotSmoke -c Release --no-restore -o tests/TradeSmart.AotSmoke/bin/aot && tests/TradeSmart.AotSmoke/bin/aot/TradeSmart.AotSmoke"
+#       # the Native AOT smoke test: publish with PublishAot (AOT and trim warnings are errors) and run; prints ok
+#   docker compose run --rm dotnet11 dotnet test -c Release --no-restore         # .NET 11 runtime
+#   docker compose run --rm dev dotnet test -c Release --no-restore -- --culture hi-IN
+#   docker compose run --rm dev dotnet test -c Release --no-restore -- --culture de-DE
+#       # the whole suite under a Hindi and a German culture (wire text never depends on the locale)
+#   Gates: development = format, build, the test line with the coverage floor, the live suite's offline
+#   line and the AOT smoke test (about 40 s); before a merge add dotnet11 and both culture runs; before a
+#   release also pack, the SBOMs, package-check and release-assets (the four lines below).
+#   docker compose run --rm dev dotnet pack -c Release --no-restore   # both packages, then:
+#   docker compose run --rm deps sh scripts/sbom.sh                   # the CycloneDX SBOM of each package (needs nuget.org)
+#   docker compose run --rm dev sh scripts/package-check.sh           # its contents, nuspec, symbols package and SBOMs
+#       # (the release workflow packs from a git checkout and adds --release: SourceLink, the commit and the SBOMs required)
+#   docker compose run --rm dev sh scripts/release-assets.sh          # the files the release attests, in bin/release/
+#   docker compose run --rm -e TRADESMART_LIVE_TESTS=1 live dotnet test tests/TradeSmart.LiveTests -c Release
+#       # the opt-in read-only live suite (after a login); without the variable every live test is skipped
+#   docker compose run --rm dev dotnet build src/TradeSmart.Tool -c Release --no-restore   # once, for the login service:
+#   docker compose run --rm --service-ports login --client-id <ID>   # browser login (see the service)
+# The live suite (tests/TradeSmart.LiveTests) and the AOT smoke test (tests/TradeSmart.AotSmoke) are not in
+# TradeSmart.slnx: no solution-level command runs them.
+# One test class (xUnit v3 on Microsoft.Testing.Platform; options after --):
+#   docker compose run --rm dev dotnet test -c Release --no-restore -- --filter-class '*.VersionTests'
+# Only `deps`, `live` and `login` have a network; the test services run with `network_mode: none` (loopback
+# still works). `dev` and `dotnet11` build into the same bin/ and obj/ folders with the same
+# pinned SDK: run them one after the other, not at the same time.
+
+# Variables passed through from the host only when set there (a key without a value). TRADESMART_LIVE_TESTS
+# is not among them: only the `live` service receives it, so no gate run can open the live suite.
+x-env: &env
+  TRADESMART_LIVE_ORDER_TESTS:
+  TRADESMART_LIVE_ORDER_ACCOUNT:
+  TRADESMART_LIVE_ORDER_OUTSIDE_HOURS:
+  TRADESMART_LIVE_ORDER_FUNDED:
+  TRADESMART_LIVE_ORDER_FILLS:
+  TRADESMART_LIVE_ORDER_MAX_BALANCE:
+  TRADESMART_LIVE_ORDER_UAT_IGNORE_OPEN:
+  TRADESMART_LIVE_ORDER_UAT_MATRIX:
+  TRADESMART_LIVE_SDKS:
+  TRADESMART_UAT_RUN_ID:
+  TRADESMART_LIVE_MOCK_SESSION:
+  TRADESMART_LIVE_MOCK_CONFIRM:
+  TRADESMART_LIVE_MOCK_OCO:
+  TRADESMART_LIVE_MOCK_GTT:
+  TRADESMART_LIVE_MOCK_AMO:
+  TRADESMART_LIVE_MOCK_ORDER_RATE:
+  TRADESMART_CLIENT_ID:
+  TRADESMART_ACCESS_TOKEN:
+  TRADESMART_APP_KEY:
+  TRADESMART_SECRET_KEY:
+  TRADESMART_BASE_URL:
+  TRADESMART_ENV:
+  TRADESMART_ENV_BASE_URL:
+  TRADESMART_ENV_WS_URL:
+  TRADESMART_ENV_AUTHORIZE_URL:
+  TRADESMART_ENV_SCRIPT_MASTER_URL:
+  TRADESMART_ENV_APP_KEY:
+  TRADESMART_ENV_SECRET_KEY:
+  TRADESMART_TOKEN_FILE:
+
+x-sdk: &sdk
+  volumes:
+    # The whole monorepo: tests load ../specifications.
+    - ..:/repo
+    # The NuGet packages, shared by every service (filled by `deps`), never on the host.
+    - nuget:/nuget
+    # Saved login, shared with the Python, JavaScript and Java SDKs' compose projects (same volume).
+    - tradesmart-login:/root/.config/tradesmart
+  working_dir: /repo/sdk-dotnet
+  environment: *env
+
+x-dotnet10: &dotnet10
+  build:
+    context: .
+    target: dev
+    args:
+      # the sdk10 stage (SDK 10.0.404); the image tag names the SDK global.json pins
+      SDK: "10"
+  image: tradesmart-dotnet-dev:10.0.404
+
+services:
+  # Fills the NuGet volume (with network). The test services restore nothing (--no-restore).
+  deps:
+    <<: [*sdk, *dotnet10]
+    # The solution, then the live suite and the AOT smoke test (not in the solution; the AOT one is linux-x64,
+    # which brings the ILCompiler packages, so the AOT publish in `dev` needs no network). Run as is, it writes or
+    # refreshes every packages.lock.json (after a package change: commit them); CI and the release run it with
+    # `-e RESTORE_LOCKED_MODE=true`, so a restore that would change a lock file fails (NU1004) instead.
+    # It also runs scripts/sbom.sh (the CycloneDX SBOMs look packages up on nuget.org):
+    #   docker compose run --rm deps sh scripts/sbom.sh
+    command: ["sh", "-c", "dotnet restore TradeSmart.slnx -p:RestoreLockedMode=$${RESTORE_LOCKED_MODE:-false} && dotnet restore tests/TradeSmart.LiveTests -p:RestoreLockedMode=$${RESTORE_LOCKED_MODE:-false} && dotnet restore tests/TradeSmart.AotSmoke -p:RestoreLockedMode=$${RESTORE_LOCKED_MODE:-false}"]
+
+  # .NET 10: the main development service (format, build, tests with coverage, pack).
+  dev:
+    <<: [*sdk, *dotnet10]
+    network_mode: none
+
+  # The same net10.0 build run on the .NET 11 runtime, as an upgrading user does
+  # (the image sets DOTNET_ROLL_FORWARD=Major; see the Dockerfile).
+  dotnet11:
+    <<: *sdk
+    build:
+      context: .
+      target: dotnet11
+      args:
+        # the sdk11 stage (SDK 11.0.100), plus the .NET 10 SDK
+        SDK: "11"
+    image: tradesmart-dotnet-dev:11.0.100
+    network_mode: none
+
+  # The read-only live suite: the only test service with a network.
+  live:
+    <<: [*sdk, *dotnet10]
+    environment:
+      <<: *env
+      TRADESMART_LIVE_TESTS:
+
+  # Browser login from Docker with an automatic redirect. It runs the built tool, so build it first
+  # (docker compose run --rm dev dotnet build src/TradeSmart.Tool -c Release --no-restore), then:
+  #   docker compose run --rm --service-ports login --client-id <ID>
+  # The port is published on the host's loopback only (never 0.0.0.0); the redirect URL
+  # registered with TradeSmart stays http://127.0.0.1:8080/callback. The login (and the keys it
+  # saves, credentials.json, owner-only, not encrypted) goes to the tradesmart-login volume,
+  # shared with the Python, JavaScript and Java SDKs' compose projects; remove it with
+  #   docker compose run --rm dev dotnet src/TradeSmart.Tool/bin/Release/net10.0/TradeSmart.Tool.dll logout
+  # (add --forget-keys to remove the saved keys too).
+  login:
+    <<: [*sdk, *dotnet10]
+    ports:
+      - "127.0.0.1:8080:8080"
+    entrypoint: ["dotnet", "src/TradeSmart.Tool/bin/Release/net10.0/TradeSmart.Tool.dll", "login", "--listen-host", "0.0.0.0"]
+
+volumes:
+  nuget:
+  # Same volume as sdk-python's compose project, so one login serves every SDK.
+  tradesmart-login:
+    name: sdk-python_tradesmart-login

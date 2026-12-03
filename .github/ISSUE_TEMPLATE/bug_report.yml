@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste access tokens, secret keys, app keys, checksums or auth codes. Redact them.
+  - type: input
+    id: version
+    attributes:
+      label: SDK version (NuGet package TradeSmart, or TradeSmart.Tool for the login command)
+      placeholder: "2.2.0"
+    validations:
+      required: true
+  - type: input
+    id: dotnet
+    attributes:
+      label: .NET version and operating system
+      description: The SDK supports .NET 10 and later (`dotnet --info` shows the runtime).
+      placeholder: ".NET 10.0.1 on Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: A minimal C# (or F#, VB) code sample using synthetic values.
+      render: csharp
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or stack trace
+      description: Redact any credentials first.
+      render: text

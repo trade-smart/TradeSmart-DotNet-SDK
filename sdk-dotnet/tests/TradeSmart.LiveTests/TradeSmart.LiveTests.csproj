@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The read-only live suite. Not in TradeSmart.slnx: no solution-level command runs it; the gate lines restore, build
+    and format-check it explicitly. Skipped unless TRADESMART_LIVE_TESTS=1 (only the `live` service receives it),
+    serial only, read methods only (LiveScanTests in the main suite scans every file here). Its offline tests (the
+    gate, the recorder, the lookups) always run, so a run without the opt-in still executes tests and reports every
+    live test as skipped with its reason.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TradeSmartOnline.Sdk.LiveTests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <!-- Test code: XML docs optional and no AOT analysis (the recorder reads models by reflection). -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/TradeSmart/TradeSmart.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

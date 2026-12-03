@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TradeSmartOnline.Sdk.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <!-- Test code: XML docs optional (the file stays on for IDE0005) and no AOT analysis. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/TradeSmart/TradeSmart.csproj" />
+    <!-- The live-order driver's tests (Unit/LiveDriver) call it in process, on the offline broker. -->
+    <ProjectReference Include="../TradeSmart.LiveDriver/TradeSmart.LiveDriver.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The model generator, compiled in so GeneratedModelsCurrentTests can call GenModels.Render in memory;
+       GENMODELS_LINKED leaves out its Main (this project has its own entry point). -->
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);GENMODELS_LINKED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../scripts/GenModels.cs" Link="Support/GenModels.cs" />
+  </ItemGroup>
+
+  <!-- The offline-broker example's tests run here (DocsCompileTests.TheOfflineBrokerExampleRunsInThisSuite). -->
+  <ItemGroup>
+    <Compile Include="../../examples/OfflineBroker/*Tests.cs" Link="Examples/OfflineBroker/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
