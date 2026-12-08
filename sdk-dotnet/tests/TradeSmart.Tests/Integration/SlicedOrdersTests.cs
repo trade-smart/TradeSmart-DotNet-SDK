@@ -27,6 +27,9 @@ public sealed class SlicedOrdersTests
     private const string Rejected =
         "{\"stat\":\"Not_Ok\",\"emsg\":\"synthetic rejection\",\"request_time\":\"10:00:00 30-11-2026\"}";
 
+    private const string PriceBand =
+        "{\"stat\":\"Not_Ok\",\"emsg\":\"17070: The Price is out of the current LPP range.\",\"request_time\":\"10:00:00 30-11-2026\"}";
+
     private static readonly ClientConfig Config = ClientConfig.Default with { AlgoId = "ALGO7" };
 
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
@@ -182,12 +185,32 @@ public sealed class SlicedOrdersTests
         Assert.Equal(1755, result.PlacedQuantity);
         Assert.Equal(2210, result.UnsentQuantity); // the rejected 1755 and the unsent 455
         Assert.Equal([1755L, 1755L, 455L], result.SliceQuantities);
-        Assert.IsType<OrderRejectedException>(result.Error);
+        Assert.Equal(typeof(OrderRejectedException), result.Error!.GetType()); // a plain refusal, not a typed one
         Assert.Equal(["zip", "GetSecurityInfo", "PlaceOrder", "PlaceOrder"], Endpoints(harness));
         Assert.Equal(["PlaceOrder accepted order_id=1001", "PlaceOrder rejected order_id=-"], harness.OutcomeLines);
         Assert.Equal(
             ["place_sliced_order stopped (OrderRejectedException): 1/3 slices placed, quantity 1755 placed, 2210 unsent"],
             harness.OutcomeWarnings);
+    }
+
+    [Theory]
+    [InlineData(Form.Blocking)]
+    [InlineData(Form.Async)]
+    public async Task APriceBandSliceIsRecordedAsAPriceBandException(Form form)
+    {
+        using var harness = new ClientHarness();
+        Replies(harness, Placed("1001"), ScriptedReply.Ok(PriceBand));
+        using TradeSmart client = harness.Create(Options());
+
+        SlicedOrderResult result = await PlaceAsync(client, form, Order(3965));
+
+        Assert.False(result.Complete);
+        Assert.Equal(["1001"], result.OrderIds);
+        Assert.Equal([1755L, 1755L, 455L], result.SliceQuantities);
+        PriceBandException error = Assert.IsType<PriceBandException>(result.Error);
+        Assert.IsAssignableFrom<OrderRejectedException>(error);
+        Assert.Equal("17070: The Price is out of the current LPP range.", error.Emsg);
+        Assert.Equal(["zip", "GetSecurityInfo", "PlaceOrder", "PlaceOrder"], Endpoints(harness));
     }
 
     [Theory]
@@ -687,8 +710,42 @@ public sealed class SlicedOrdersTests
         Assert.Equal("PlaceOrder", error.Endpoint);
         Assert.Null(error.HttpStatus);
         Assert.Equal(TimeSpan.FromSeconds(60), error.RetryAfter);
-        Assert.Equal("client-side rate limit for place_order (3 per minute)", error.Message);
+        Assert.Equal("client-side rate limit for orders (3 per minute)", error.Message);
         Assert.Equal(["PlaceOrder", "zip", "GetSecurityInfo"], Endpoints(harness));
+    }
+
+    [Theory]
+    [InlineData(Form.Blocking)]
+    [InlineData(Form.Async)]
+    public async Task TheUpFrontRoomCountsCancelsAndModifiesToo(Form form)
+    {
+        using var harness = new ClientHarness();
+        harness.Transport.Reply(Placed("9001")).Reply(Placed("9001"));
+        Replies(harness);
+        using TradeSmart client = harness.Create(
+            Options(Config with { OrderRateLimitPerSecond = 3, OrderRateLimitPerMinute = 3 }));
+        client.CancelOrder("9001", Ct);
+        client.ModifyOrder(
+            "9001",
+            new ModifyOrderParams
+            {
+                Exchange = Exchange.NSE,
+                Tradingsymbol = "ACC-EQ",
+                Quantity = 1,
+                OrderType = OrderType.LIMIT,
+                Price = "101.10",
+                Product = Product.CNC,
+                Validity = Validity.DAY,
+            },
+            Ct);
+
+        // Three slices, but a cancel and a modify took two of the three slots of the minute (the clock stands still).
+        var error = await Assert.ThrowsAsync<RateLimitException>(() => PlaceAsync(client, form, Order(3965)));
+
+        Assert.Equal("PlaceOrder", error.Endpoint);
+        Assert.Equal("client-side rate limit for orders (3 per minute)", error.Message);
+        Assert.Equal(TimeSpan.FromSeconds(60), error.RetryAfter);
+        Assert.Equal(["CancelOrder", "ModifyOrder", "zip", "GetSecurityInfo"], Endpoints(harness));
     }
 
     [Fact]

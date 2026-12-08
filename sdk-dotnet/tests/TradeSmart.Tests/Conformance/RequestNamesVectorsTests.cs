@@ -80,7 +80,7 @@ public sealed class RequestNamesVectorsTests
                 new CanonicalName(
                     name,
                     true,
-                    name is "PlaceOrder" or "PlaceMultiOrder" ? RequestNames.PlaceOrderGroup : null),
+                    name is "PlaceOrder" or "PlaceMultiOrder" or "ModifyOrder" or "CancelOrder" or "ExitSNOOrder" ? RequestNames.OrdersGroup : null),
                 RequestNames.Canonical(name.ToLowerInvariant()));
         }
 

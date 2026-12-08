@@ -45,6 +45,7 @@ public sealed class OutcomeWordsVectorsTests
         {
             RateLimitMode = (string)input["rate_limit_mode"]!,
             OrderRateLimitMaxWait = Number(input["order_rate_limit_max_wait"]),
+            OrderRateLimitPerMinute = (int)Number(input["order_rate_limit_per_minute"]),
         };
         TradeSmartOptions options = (string)input["token"]! switch
         {
@@ -86,6 +87,8 @@ public sealed class OutcomeWordsVectorsTests
                 TestContext.Current.CancellationToken);
         }
 
+        // The prior orders ran at limiter time 0 (the clock stands still); the call runs at call_at seconds.
+        harness.Clock.Advance(TimeSpan.FromSeconds(Number(input["call_at"])));
         harness.Transport.ClearRequests();
         harness.ClearLogs();
         if ((bool)input["closed"]!)
@@ -108,6 +111,11 @@ public sealed class OutcomeWordsVectorsTests
             Assert.NotNull(error);
             Assert.Equal(errorName, VectorCalls.ErrorName(error));
             Assert.Null(error.InnerException);
+            if (expected.TryGetValue("message", out object? message))
+            {
+                // Only a client-side RateLimitError carries one (contract §3.4): asserted verbatim.
+                Assert.Equal((string?)message, error.Message);
+            }
         }
         else
         {

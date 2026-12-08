@@ -200,6 +200,54 @@ a `LIMIT` order at a price that trades now, rounded to the tick with `Prices.Rou
 itself does not block `MARKET`, so your code keeps working unchanged if TradeSmart allows it later.
 Symbols containing `&`, `+` or `%` (for example `M&M-EQ`) are encoded for you: pass them unescaped.
 
+### Price-band refusals
+
+An order whose price is outside the exchange's price band (LPP) or circuit limits is refused with
+a `PriceBandException`, a subtype of `OrderRejectedException` with the same properties (`Emsg`,
+`Endpoint`, `HttpStatus`, `RequestTime`, `Raw`). `PlaceOrder`, `PlaceMultiOrder` (through
+`Request`), `ModifyOrder` and `ExitOrder` throw it when `Emsg` holds one of the markers
+`LPP RANGE`, `BEYOND LPP LIMIT`, `CHECK CIRCUIT LIMIT` or `BEYOND CIRCUIT LIMITS` (ASCII letter case
+ignored). Nothing was placed and nothing is resent; code that catches `OrderRejectedException` or
+`ApiException` still catches it. A slice of `PlaceSlicedOrder` refused this way is recorded as the
+result's `Error`.
+
+```csharp
+try
+{
+    string id = await client.PlaceOrderAsync(new PlaceOrderParams
+    {
+        Exchange = Exchange.NSE,
+        Tradingsymbol = "SBIN-EQ",
+        Quantity = 1,
+        TransactionType = TransactionType.BUY,
+        Product = Product.CNC,
+        OrderType = OrderType.LIMIT,
+        Price = "250.05",
+    });
+}
+catch (PriceBandException e)
+{
+    Console.Error.WriteLine("Price band: " + e.Emsg); // re-price before sending again
+}
+catch (OrderRejectedException e)
+{
+    Console.Error.WriteLine("Rejected: " + e.Emsg);
+}
+```
+
+When a refusal comes after an acknowledged place, the order book's `RejectReason` carries the same
+texts; `Rejections.Kind` classifies it (`"price_band"`, else `null`; it never throws):
+
+```csharp
+foreach (Order order in await client.OrdersAsync())
+{
+    if (Rejections.Kind(order.RejectReason) == "price_band")
+    {
+        Console.WriteLine($"{order.OrderId}: outside the price band");
+    }
+}
+```
+
 ## Order status lifecycle
 
 Every order has a `Status` (`OrderStatus?`):
@@ -320,12 +368,20 @@ Rules that keep you out of duplicate orders:
 TradeSmart documents `PlaceOrder` at 30 per second and 600 per minute, but most client accounts are
 limited to **10 orders per second**; a higher rate needs an exchange-approved strategy with an algo
 ID. The SDK enforces 10 per second by default, per client, so use one client per account and process
-(a client is thread-safe: share it between threads and tasks). The default per-minute cap is **200**
-per rolling 60 seconds. In the default `"wait"` mode an order waits for a free slot for at most
-`OrderRateLimitMaxWait` (1 second); if it would have to wait longer it throws `RateLimitException`
-and is **not sent**, so a stale order is never placed late. With `RateLimitMode = "raise"` it throws
-at once. `RateLimitException.RetryAfter` is a `TimeSpan?`. Modify, cancel and the other order calls
-have no rate limit. Details: [Configuration](configuration.md#rate-limits-and-retries).
+(a client is thread-safe: share it between threads and tasks). TradeSmart allows **600 order calls
+per user per minute, modifications and cancellations included** (its vendor, 2026-12-05; before that
+production refused above 200), and the default per-minute cap is **600** per rolling 60 seconds.
+`PlaceOrder`, `PlaceMultiOrder`, `ModifyOrder`, `CancelOrder` and `ExitOrder` share one limit, the
+`orders` group, in both windows: a modify, cancel or exit in a heavy burst waits or is refused like a
+place. GTT, OCO and iceberg calls are not counted. An account the vendor has not moved to 600 still
+gets server refusals above its own limit: lower `OrderRateLimitPerMinute` for it. In the default
+`"wait"` mode an order call waits for a free slot for at most `OrderRateLimitMaxWait` (1 second); if it
+would have to wait longer it throws `RateLimitException` and is **not sent**, so a stale order is never
+placed late. With `RateLimitMode = "raise"` it throws at once. The message names the window that
+refused, for example `client-side rate limit for orders (10 per second)`. A strategy that cancels in a
+hurry (a risk exit) must handle `RateLimitException` on `CancelOrder` and `ExitOrder`; `RetryAfter` is
+a `TimeSpan?`. `PlaceSlicedOrder` checks the minute room before its first slice, counting the modifies
+and cancels already sent. Details: [Configuration](configuration.md#rate-limits-and-retries).
 
 ### Algo ID
 

@@ -205,6 +205,7 @@ internal static class Classifier
         Server,
         NotFound,
         Rejected,
+        PriceBand,
         Api,
     }
 
@@ -324,6 +325,13 @@ internal static class Classifier
                 kind = stateChanging ? Kind.Rejected : Kind.Api;
             }
 
+            if (kind == Kind.Rejected && Rejections.IsPriceBandEndpoint(endpoint)
+                && Rejections.Kind(emsg) == Rejections.PriceBand)
+            {
+                // Contract §4.2.2: a refusal for its price. Only rows 13 and 15 get here (the rows before them won).
+                kind = Kind.PriceBand;
+            }
+
             string message = emsg is not null && !Whitespace.IsBlank(emsg)
                 ? endpoint + " failed: " + emsg
                 : endpoint + " failed (no error message from the server)";
@@ -373,6 +381,7 @@ internal static class Classifier
                 Kind.Server => new ServerException(message, endpoint, status, emsg, requestTime, raw),
                 Kind.NotFound => new NotFoundException(message, endpoint, status, emsg, requestTime, raw),
                 Kind.Rejected => new OrderRejectedException(message, endpoint, status, emsg, requestTime, raw),
+                Kind.PriceBand => new PriceBandException(message, endpoint, status, emsg, requestTime, raw),
                 _ => new ApiException(message, endpoint, status, emsg, requestTime, raw),
             });
     }

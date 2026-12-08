@@ -100,7 +100,7 @@ internal sealed class CallEngine : IDisposable
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
 
     /// <summary>
-    /// How long until <paramref name="n"/> more <c>PlaceOrder</c> calls fit the per-minute window of the orders rate
+    /// How long until <paramref name="n"/> more order calls fit the per-minute window of the orders rate
     /// group; read only (nothing is recorded). <c>PlaceSlicedOrder</c> checks it before its first slice (contract §5.7).
     /// </summary>
     /// <param name="n">The number of slices, at least 1.</param>
@@ -108,7 +108,7 @@ internal sealed class CallEngine : IDisposable
     /// Zero when they fit now, the wait otherwise, or <see langword="null"/> when <paramref name="n"/> is more than
     /// <c>OrderRateLimitPerMinute</c>.
     /// </returns>
-    public TimeSpan? OrderRoomWait(int n) => Limiter.WaitFor(RequestNames.PlaceOrderGroup, n, TimeSpan.FromSeconds(60));
+    public TimeSpan? OrderRoomWait(int n) => Limiter.WaitFor(RequestNames.OrdersGroup, n, TimeSpan.FromSeconds(60));
 
     /// <summary>Runs <paramref name="spec"/> on the calling thread.</summary>
     /// <typeparam name="T">The result type.</typeparam>

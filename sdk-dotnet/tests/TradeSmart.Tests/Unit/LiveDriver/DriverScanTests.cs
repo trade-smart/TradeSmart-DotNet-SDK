@@ -204,18 +204,18 @@ public sealed class DriverScanTests
         var env = new Dictionary<string, string>(environment.Variables, StringComparer.Ordinal)
         {
             ["TRADESMART_BASE_URL"] = "http://127.0.0.1:9/NorenWClientAPIv2",
-            [Driver.OrderRateEnv] = "600",
+            [Driver.OrderRateEnv] = "300",
         };
 
         Driver.EnvironmentPlan plan = Driver.PlanEnvironment(env, environment.Platform, environment.CurrentDirectory, TimeProvider.System);
 
         Assert.Equal("production", plan.Name);
         Assert.Equal("http://127.0.0.1:9/NorenWClientAPIv2", plan.Config.BaseUrl);
-        Assert.Equal(600, plan.Config.OrderRateLimitPerMinute);
+        Assert.Equal(300, plan.Config.OrderRateLimitPerMinute);
         Assert.Equal(ClientConfig.Default.OrderRateLimitPerSecond, plan.Config.OrderRateLimitPerSecond);
         Assert.Equal(ClientConfig.Default.ConnectTimeout, plan.Config.ConnectTimeout); // the harness's reply timeout assumes the defaults
         Assert.Equal(ClientConfig.Default.ReadTimeout, plan.Config.ReadTimeout);
-        Assert.Equal(200, Driver.PlanEnvironment(
+        Assert.Equal(600, Driver.PlanEnvironment(
             environment.Variables, environment.Platform, environment.CurrentDirectory, TimeProvider.System).Config.OrderRateLimitPerMinute);
     }
 

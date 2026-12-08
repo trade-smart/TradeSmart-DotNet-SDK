@@ -4,7 +4,7 @@ All notable changes to the TradeSmart SDK for .NET (NuGet package `TradeSmart`) 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [2.2.0] — unreleased
+## [2.2.0] — 2026-12-08
 
 **TradeSmart SDK behaviour 2.0 — full.** The first release of the .NET SDK. Every item of the shared
 behaviour contract, required and recommended, is implemented, and every conformance vector file and
@@ -14,6 +14,13 @@ release with the live option chain.
 
 ### Added
 
+- `PriceBandException` (a subtype of `OrderRejectedException`) and `Rejections.Kind(string?)`: an
+  order refused for its price, the exchange's price band (LPP) or a circuit limit, is a
+  `PriceBandException` on `PlaceOrder`, `PlaceMultiOrder` (through `Request`), `ModifyOrder` and
+  `ExitSNOOrder`; `Rejections.Kind` reads the same texts from an order-book row's `RejectReason`.
+  Code that catches `OrderRejectedException` or `ApiException` still catches every refusal; a sliced
+  order's slice refused this way records it as the result's `Error`. The live-order driver reports it
+  as `OrderRejectedError`.
 - `TradeSmart`, one client with a blocking and an `Async` form of every REST method of the contract
   (each taking an optional `CancellationToken`; `LoginUrl` and `SetAccessToken` need no network and
   have no `Async` form): login (`LoginUrl`, `GenerateSession`), account reads
@@ -40,6 +47,17 @@ release with the live option chain.
   ends cancelled with nothing sent and no outcome line, even when a connection frees at that moment.
 - Debug lines on `tradesmart.transport` for every retry of a read (attempt, failure kind, delay) and
   every client-side rate-limit wait (group, window, wait) ([Logging](docs/logging.md)).
+- Order rate limit of 600 calls a minute, modifications and cancellations included (TradeSmart,
+  2026-12-05): `ClientConfig.OrderRateLimitPerMinute` defaults to 600 (1 to 600; production enforced 200
+  before). `PlaceOrder`, `PlaceMultiOrder`, `ModifyOrder`, `CancelOrder` and `ExitOrder` share one
+  client-side limit, the `orders` group, in both windows (10 a second and 600 a minute by default,
+  blocking and `Async` forms alike), so a modify, cancel or exit in a heavy burst waits up to
+  `OrderRateLimitMaxWait` or throws `RateLimitException` (nothing sent) like a place; handle it on a
+  cancel you send in a hurry. GTT, OCO and iceberg calls are not counted. The refusal message names
+  the group `orders` (`client-side rate limit for orders (600 per minute)`), where the group was named
+  `place_order` in the shared contract before. `PlaceSlicedOrder`'s up-front minute check counts the
+  modifies and cancels already sent. An account the vendor has not moved to 600 lowers
+  `OrderRateLimitPerMinute` ([Orders](docs/orders.md#rate-limits)).
 - Pooled connections are renewed every 10 minutes (between requests only), so a client kept up all
   day follows a DNS change of the API host.
 - `ClientConfig.MaxResponseBytes` (64 MiB by default): a REST reply or script-master download longer

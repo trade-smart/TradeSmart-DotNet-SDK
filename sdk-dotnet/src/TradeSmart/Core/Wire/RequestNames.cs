@@ -11,7 +11,7 @@ namespace TradeSmartOnline.Sdk.Core.Wire;
 /// Whether the name itself is state-changing (never retried); a caller may still mark any call state-changing.
 /// </param>
 /// <param name="RateGroup">
-/// <see cref="RequestNames.PlaceOrderGroup"/>, <see cref="RequestNames.QuotesGroup"/>,
+/// <see cref="RequestNames.OrdersGroup"/>, <see cref="RequestNames.QuotesGroup"/>,
 /// <see cref="RequestNames.TpSeriesGroup"/>, <see cref="RequestNames.OptionChainGroup"/>, or <see langword="null"/>
 /// for no client-side limit.
 /// </param>
@@ -37,8 +37,8 @@ internal sealed record CanonicalName(string Endpoint, bool StateChanging, string
 /// </summary>
 internal static class RequestNames
 {
-    /// <summary>The rate group of <c>PlaceOrder</c> and <c>PlaceMultiOrder</c> (§3.4 "orders").</summary>
-    public const string PlaceOrderGroup = "place_order";
+    /// <summary>The rate group of <c>PlaceOrder</c>, <c>PlaceMultiOrder</c>, <c>ModifyOrder</c>, <c>CancelOrder</c> and <c>ExitSNOOrder</c> (§3.4 "orders"; named <c>place_order</c> before 2026-12-05).</summary>
+    public const string OrdersGroup = "orders";
 
     /// <summary>The rate group of <c>GetQuotes</c> and <c>GetQuotesMultiple</c>.</summary>
     public const string QuotesGroup = "quotes";
@@ -70,8 +70,11 @@ internal static class RequestNames
 
     private static readonly FrozenDictionary<string, string> RateGroups = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["PlaceOrder"] = PlaceOrderGroup,
-        ["PlaceMultiOrder"] = PlaceOrderGroup,
+        ["PlaceOrder"] = OrdersGroup,
+        ["PlaceMultiOrder"] = OrdersGroup,
+        ["ModifyOrder"] = OrdersGroup,
+        ["CancelOrder"] = OrdersGroup,
+        ["ExitSNOOrder"] = OrdersGroup,
         ["GetQuotes"] = QuotesGroup,
         ["GetQuotesMultiple"] = QuotesGroup,
         ["TPSeries"] = TpSeriesGroup,

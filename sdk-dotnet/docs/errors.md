@@ -20,6 +20,7 @@ TradeSmartException
     ├── NotFoundException           HTTP 404
     ├── ServerException             HTTP 5xx on a read
     └── OrderRejectedException      Not_Ok on a write: the request was not accepted
+        └── PriceBandException      an order refused for its price (price band or circuit limit)
 ```
 
 Standard .NET exceptions also appear:
@@ -122,6 +123,7 @@ The SDK never retries a write, whatever the failure. See
 | --- | --- |
 | `RequestValidationException` | The order broke a rule; nothing was sent. `Errors` lists the wire keys. See [validation](orders.md#validation-before-sending) |
 | `OrderRejectedException` | TradeSmart or the exchange refused the request; read `Emsg` (insufficient funds, price outside the band, market closed, MARKET not allowed for API orders). Retrying will not help |
+| `PriceBandException` | The order's price is outside the exchange's price band (LPP) or circuit limits; it is an `OrderRejectedException`, so catching that still works. Nothing was placed: re-price it before sending another ([Price-band refusals](orders.md#price-band-refusals)) |
 | `OrderStatusUnknownException` | The request may or may not have reached the exchange. **Do not resend.** Find the order by its tag in `Orders()` (a GTT or OCO write: in `PendingGtts()`) |
 | `OrderRejectedException` `Invalid Oi` on `ModifyGtt`, `CancelGtt`, `ModifyOco` or `CancelOco` | The alert was already cancelled or no longer exists. Read `PendingGtts()` and `TriggeredGtts()` |
 | `RateLimitException` with `HttpStatus` `null` | The SDK's own limiter: an order would have waited more than 1 s, or `RateLimitMode` is `"raise"`. Nothing was sent; wait `RetryAfter` |

@@ -69,11 +69,11 @@ public sealed record ClientConfig
     /// <summary>The longest an order waits for the client-side rate limit in <c>wait</c> mode, seconds (finite, &gt;= 0).</summary>
     public double OrderRateLimitMaxWait { get; init; } = 1.0;
 
-    /// <summary>Orders per second, 1 to 30; above 10 only with <see cref="AlgoId"/> set.</summary>
+    /// <summary>Order calls (place, modify, cancel, exit) per second, 1 to 30; above 10 only with <see cref="AlgoId"/> set.</summary>
     public int OrderRateLimitPerSecond { get; init; } = 10;
 
-    /// <summary>Orders per rolling 60 seconds, 1 to 600, at least <see cref="OrderRateLimitPerSecond"/>.</summary>
-    public int OrderRateLimitPerMinute { get; init; } = 200;
+    /// <summary>Order calls (place, modify, cancel, exit) per rolling 60 seconds, 1 to 600 (default 600, the vendor limit since 2026-12-05), at least <see cref="OrderRateLimitPerSecond"/>.</summary>
+    public int OrderRateLimitPerMinute { get; init; } = 600;
 
     /// <summary>
     /// The exchange-approved algo ID (non-blank), sent as <c>algo_id</c> on every PlaceOrder and ModifyOrder unless the

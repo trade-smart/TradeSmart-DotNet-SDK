@@ -421,6 +421,31 @@ public sealed class DriverTests : IDisposable
         Assert.Equal(2, broker.Requests.Count);
     }
 
+    /// <summary>
+    /// A price-band refusal is a <see cref="PriceBandException"/>, a subtype: the driver reports it as the protocol's
+    /// <c>OrderRejectedError</c> (live-driver.md), with the same fields, and goes on.
+    /// </summary>
+    [Fact]
+    public void APriceBandRefusalIsReportedAsAnOrderRejectedError()
+    {
+        OfflineBroker broker = Broker();
+        TradeSmart client = Client(broker);
+        broker.FailNext("PlaceOrder", Drills.Reject("17070: The Price is out of the current LPP range."));
+
+        Outcome outcome = Serve(client, Line(1, "place_order", Place) + Line(2, "place_order", Place));
+
+        Assert.Equal(Driver.Ok, outcome.Status);
+        IReadOnlyDictionary<string, object?> error = Error(outcome.Replies[0]);
+        Assert.Equal("OrderRejectedError", error["type"]);
+        Assert.Equal("Not_Ok", error["stat"]);
+        Assert.Equal("17070: The Price is out of the current LPP range.", error["emsg"]);
+        Assert.Equal(new JsonNumber("200"), error["http_status"]);
+        Assert.IsType<string>(outcome.Replies[1]["result"]);
+        Assert.Equal(2, broker.Requests.Count);
+        Assert.Equal("OrderRejectedError", DriverProtocol.ContractErrorName(
+            new PriceBandException("m", "PlaceOrder", 200, "e", null, null)));
+    }
+
     [Fact]
     public void AnAmbiguousWriteIsOrderStatusUnknownNeverRetried()
     {

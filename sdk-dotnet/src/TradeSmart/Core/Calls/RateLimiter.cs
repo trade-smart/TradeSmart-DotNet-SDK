@@ -14,7 +14,7 @@ namespace TradeSmartOnline.Sdk.Core.Calls;
 /// <remarks>
 /// <list type="table">
 /// <listheader><term>Group</term><description>Limits</description></listheader>
-/// <item><term><c>place_order</c> (<c>PlaceOrder</c>, <c>PlaceMultiOrder</c>)</term>
+/// <item><term><c>orders</c> (<c>PlaceOrder</c>, <c>PlaceMultiOrder</c>, <c>ModifyOrder</c>, <c>CancelOrder</c>, <c>ExitSNOOrder</c>)</term>
 /// <description><c>OrderRateLimitPerSecond</c> / 1 s and <c>OrderRateLimitPerMinute</c> / 60 s</description></item>
 /// <item><term><c>quotes</c> (<c>GetQuotes</c>, <c>GetQuotesMultiple</c>)</term>
 /// <description>100 / 1 s and 1000 / 60 s</description></item>
@@ -69,8 +69,8 @@ internal sealed class RateLimiter
         _ordersMaxWait = Timestamp(config.OrderRateLimitMaxWait, second);
         _groups = new Dictionary<string, Group>(StringComparer.Ordinal)
         {
-            [RequestNames.PlaceOrderGroup] = new(
-                RequestNames.PlaceOrderGroup,
+            [RequestNames.OrdersGroup] = new(
+                RequestNames.OrdersGroup,
                 capped: true,
                 new Window(config.OrderRateLimitPerSecond, second, "second"),
                 new Window(config.OrderRateLimitPerMinute, minute, "minute")),

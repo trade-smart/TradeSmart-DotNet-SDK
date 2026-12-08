@@ -4,7 +4,7 @@ The official .NET SDK for the [TradeSmart API V2](https://apidocs.tradesmartonli
 TradeSmart Fintech Securities Limited. Log in, read your account, find instruments, place and manage
 orders (GTT, OCO and sliced orders included), stream live prices, order updates and live option
 chains, compute option Greeks and analytics, log in with the `dnx TradeSmart.Tool login` command, and
-test against an offline broker, from .NET 10 or newer. Version **2.2.0** (unreleased). **TradeSmart
+test against an offline broker, from .NET 10 or newer. Version **2.2.0**. **TradeSmart
 SDK behaviour 2.0 — full.**
 
 ## Install

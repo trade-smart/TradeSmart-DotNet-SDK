@@ -135,7 +135,7 @@ public sealed class TransportLogTests
         }
 
         Assert.Equal(
-            ["PlaceOrder: client-side rate limit place_order (2 per second); waiting 1000 ms"],
+            ["PlaceOrder: client-side rate limit orders (2 per second); waiting 1000 ms"],
             WaitLines(harness));
     }
 

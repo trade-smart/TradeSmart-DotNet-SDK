@@ -55,8 +55,8 @@ public sealed partial class TradeSmart
     /// <c>OrderRateLimitMaxWait</c> below 1 second); or the client is closed. Nothing was sent.
     /// </exception>
     /// <exception cref="RateLimitException">
-    /// The current minute has no room for every slice (<see cref="RateLimitException.RetryAfter"/> says when it has);
-    /// nothing was sent.
+    /// The current minute has no room for every slice, counting the place, modify, cancel and exit calls already sent
+    /// in it (<see cref="RateLimitException.RetryAfter"/> says when it has); nothing was sent.
     /// </exception>
     /// <exception cref="OrderStatusUnknownException">
     /// A slice's outcome is unknown: the slices before it were placed (<see cref="OrderStatusUnknownException.SlicedResult"/>),

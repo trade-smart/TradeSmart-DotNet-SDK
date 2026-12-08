@@ -89,7 +89,7 @@ milliseconds; a wait is rounded up.
   `connection_reset`, `remote_protocol_error`, `decoding_error`) and the delay
   before the next attempt (the back-off, or the server's `Retry-After` on an HTTP 429). Order calls
   and the other state-changing calls are never retried, so they never write it.
-- The wait line names the rate group (`place_order`, `quotes`, `tpseries`, `option_chain`) and the
+- The wait line names the rate group (`orders`, `quotes`, `tpseries`, `option_chain`) and the
   window that is full. A call refused instead of waiting (`RateLimitMode = "raise"`, or an order
   that would wait longer than `OrderRateLimitMaxWait`) writes no wait line; it throws
   `RateLimitException`.

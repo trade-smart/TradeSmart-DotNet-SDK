@@ -47,8 +47,8 @@ for an integer setting).
 | `MaxRetries` | 2 | Retries of a read after a network failure, a timeout, HTTP 429 or a server error |
 | `BackoffBase`, `BackoffCap` | 0.5, 8 | The retry delay grows from the base to the cap (randomised) |
 | `RateLimitMode` | `"wait"` | `"wait"` for a free slot, or `"raise"` `RateLimitException` at once |
-| `OrderRateLimitPerSecond` | 10 | Orders per second (up to 30 with an algo ID) |
-| `OrderRateLimitPerMinute` | 200 | Orders per rolling minute (up to 600) |
+| `OrderRateLimitPerSecond` | 10 | Order calls per second: place, modify, cancel and exit (up to 30 with an algo ID) |
+| `OrderRateLimitPerMinute` | 600 | Order calls per rolling minute: place, modify, cancel and exit (1 to 600) |
 | `OrderRateLimitMaxWait` | 1 | The longest an order waits for a slot in `"wait"` mode |
 | `AlgoId` | `null` | An exchange-approved algo ID, sent on every `PlaceOrder` and `ModifyOrder` |
 | `UserAgent` | `tradesmart-dotnet/2.2.0` | The `User-Agent` of every request |
@@ -110,11 +110,11 @@ client):
 
 | Calls | Per second | Per minute |
 | --- | --- | --- |
-| `PlaceOrder` (and `PlaceMultiOrder` via `Request()`) | `OrderRateLimitPerSecond` (10; up to 30 with `AlgoId`) | `OrderRateLimitPerMinute` (200; up to 600) |
+| `PlaceOrder`, `ModifyOrder`, `CancelOrder` and `ExitOrder` (and `PlaceMultiOrder` via `Request()`): one shared limit, the `orders` group | `OrderRateLimitPerSecond` (10; up to 30 with `AlgoId`) | `OrderRateLimitPerMinute` (600; 1 to 600) |
 | `Quote` (and `GetQuotesMultiple` via `Request()`) | 100 | 1,000 |
 | `HistoricalData` | 100 | 1,000 |
 | `OptionChain` (and `GetOptionChain` via `Request()`) | 5 | 60 |
-| everything else | no limit | no limit |
+| everything else, GTT, OCO and iceberg calls included | no limit | no limit |
 
 The `OptionChain` limit is fixed, not a `ClientConfig` setting: the SDK limits `GetOptionChain` to 5
 calls a second and 60 a minute to protect the service. It follows `RateLimitMode` like the others. A

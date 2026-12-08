@@ -95,10 +95,10 @@ not set are zero. A value that is not a number, or an unknown field name, throws
 `double` or a `PriceInput`; a price passed to `Fill` is a `PriceInput`.
 
 Reads keep the production retry count with a 1 ms back-off, so a retried drill costs no real time;
-orders are never retried. The client-side order rate limit (10 a second, 200 a minute) still applies:
-a test that places more than 200 orders a minute raises `ClientConfig.OrderRateLimitPerMinute` (up
-to 600) on its client, so the minute limit adds no wait (the 10-a-second limit still paces bursts); a
-larger `OrderRateLimitMaxWait` works too, but its waits are real. The URLs of a broker's client are
+orders are never retried. The client-side order rate limit (10 a second, 600 a minute, counting
+places, modifies, cancels and exits) still applies: a test that sends more than 600 order calls a
+minute gets `RateLimitException` unless it uses a larger `OrderRateLimitMaxWait`, whose waits are real
+(the 10-a-second limit still paces bursts; `OrderRateLimitPerMinute` cannot be raised above 600). The URLs of a broker's client are
 the broker's own: a `ClientConfig` that sets one is a `ConfigurationException`.
 
 ### Failure drills

@@ -20,7 +20,7 @@ public sealed class PublicSurfaceTests
     {
         [""] =
         [
-            "AccessToken", "ClientConfig", "PriceInput", "Prices", "SdkVersion", "Secret", "TimeInput", "TradeSmart",
+            "AccessToken", "ClientConfig", "PriceInput", "Prices", "Rejections", "SdkVersion", "Secret", "TimeInput", "TradeSmart",
             "TradeSmartOptions",
         ],
         ["Analytics"] = ["Analytics", "BuildupReading", "MaxPain"],
@@ -33,7 +33,7 @@ public sealed class PublicSurfaceTests
         [
             "ApiException", "AuthenticationException", "ConfigurationException", "FieldError", "KeyFileException",
             "NetworkException",
-            "NotFoundException", "OrderRejectedException", "OrderStatusUnknownException", "RateLimitException",
+            "NotFoundException", "OrderRejectedException", "OrderStatusUnknownException", "PriceBandException", "RateLimitException",
             "RequestTimeoutException", "RequestValidationException", "ResponseParseException", "ServerException",
             "SubscriptionLimitException", "TradeSmartException", "TransportException",
         ],
@@ -66,7 +66,10 @@ public sealed class PublicSurfaceTests
     /// <summary>The namespaces nothing else in the library may reference: the offline broker and the login tool.</summary>
     private static readonly string[] OptIn = [Root + ".Testing", Root + ".Core.Testing", Root + ".Core.Cli"];
 
-    /// <summary>The oblivious lines of <c>PublicAPI.Unshipped.txt</c> (the open enums' and ScripKey's Equals).</summary>
+    /// <summary>The tracked public API files, shipped then unshipped.</summary>
+    private static readonly string[] PublicApiFiles = ["PublicAPI.Shipped.txt", "PublicAPI.Unshipped.txt"];
+
+    /// <summary>The oblivious lines of <c>PublicAPI.Shipped.txt</c> and <c>PublicAPI.Unshipped.txt</c> (the open enums' and ScripKey's Equals).</summary>
     private static readonly string[] ObliviousLines =
     [
         "~override TradeSmartOnline.Sdk.Enums.Exchange.Equals(object obj) -> bool",
@@ -295,8 +298,14 @@ public sealed class PublicSurfaceTests
     [Fact]
     public void ThePublicApiFileHasExactlyThePinnedObliviousLines()
     {
-        string path = Path.Combine(RepoPaths.SdkRoot, "src", "TradeSmart", "PublicAPI.Unshipped.txt");
-        string[] oblivious = [.. File.ReadLines(path).Where(line => line.StartsWith('~')).Order(StringComparer.Ordinal)];
+        string folder = Path.Combine(RepoPaths.SdkRoot, "src", "TradeSmart");
+        string[] oblivious =
+        [
+            .. PublicApiFiles
+                .SelectMany(name => File.ReadLines(Path.Combine(folder, name)))
+                .Where(line => line.StartsWith('~'))
+                .Order(StringComparer.Ordinal),
+        ];
 
         Assert.Equal(ObliviousLines, oblivious);
     }

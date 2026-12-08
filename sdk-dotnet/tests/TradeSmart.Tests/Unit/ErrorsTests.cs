@@ -25,6 +25,7 @@ public sealed class ErrorsTests
         (typeof(NotFoundException), typeof(ApiException)),
         (typeof(ServerException), typeof(ApiException)),
         (typeof(OrderRejectedException), typeof(ApiException)),
+        (typeof(PriceBandException), typeof(OrderRejectedException)),
         (typeof(ResponseParseException), typeof(TradeSmartException)),
     ];
 

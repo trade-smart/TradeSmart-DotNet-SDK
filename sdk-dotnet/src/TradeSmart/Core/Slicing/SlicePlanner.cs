@@ -15,7 +15,7 @@ namespace TradeSmartOnline.Sdk.Core.Slicing;
 internal static class SlicePlanner
 {
     /// <summary>The orders rate group (contract §3.4), for the messages.</summary>
-    private const string Orders = "place_order";
+    private const string Orders = "orders";
 
     /// <summary>
     /// The largest quantity one slice may carry: <c>floor(frzqty / lot) * lot</c> (a slice may equal <c>frzqty</c>).

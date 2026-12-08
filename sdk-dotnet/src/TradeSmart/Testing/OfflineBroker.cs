@@ -20,10 +20,10 @@ namespace TradeSmartOnline.Sdk.Testing;
 /// <remarks>
 /// <para>
 /// Reads keep the production retry count with a 1 ms back-off, so a retried drill costs no real time; orders are never
-/// retried; the client-side order rate limit (10 a second, 200 a minute, waits capped at 1 s) still applies, so a test
-/// placing more than 200 orders a minute raises <see cref="ClientConfig.OrderRateLimitPerMinute"/> (up to 600; the
-/// 10-a-second limit still paces bursts), or accepts real waits with a larger
-/// <see cref="ClientConfig.OrderRateLimitMaxWait"/>.
+/// retried; the client-side order rate limit (10 a second, 600 a minute, waits capped at 1 s; places, modifies,
+/// cancels and exits all count) still applies, so a test sending more than 600 order calls a minute lowers its pace,
+/// or accepts real waits with a larger <see cref="ClientConfig.OrderRateLimitMaxWait"/> (the 10-a-second limit still
+/// paces bursts).
 /// Streams reconnect after a 1 ms back-off and send a heartbeat every 0.5 s, so a silence is detected after 1 s.
 /// </para>
 /// <para>

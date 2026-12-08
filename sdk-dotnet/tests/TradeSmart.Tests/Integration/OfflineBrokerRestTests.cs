@@ -1560,7 +1560,7 @@ public sealed class OfflineBrokerRestTests : IDisposable
         Assert.Equal(0.5, config.HeartbeatInterval);
         Assert.EndsWith("/NorenWClientAPIv2", config.BaseUrl, StringComparison.Ordinal);
         Assert.StartsWith("ws://127.0.0.1:", config.WsUrl, StringComparison.Ordinal);
-        Assert.Equal(200, config.OrderRateLimitPerMinute);
+        Assert.Equal(600, config.OrderRateLimitPerMinute);
         Assert.Equal(10, config.OrderRateLimitPerSecond);
         Assert.Equal(1.0, config.OrderRateLimitMaxWait);
         ClientConfig mine = Client(Broker(), new ClientConfig { MaxRetries = 5, OrderRateLimitMaxWait = 60, BackoffBase = 0.2 }).Config;
@@ -1572,11 +1572,11 @@ public sealed class OfflineBrokerRestTests : IDisposable
 
     /// <summary>
     /// The client order rate limit still applies (contract §16 "Waits"): the broker's client, on a clock that moves
-    /// only by the limiter's own waits, places 200 orders inside one minute; the 201st is refused at once with the
+    /// only by the limiter's own waits, places 600 orders inside one minute; the 601st is refused at once with the
     /// default 1 s wait cap, and goes through once the wait setting is raised (the limiter waits for the minute).
     /// </summary>
     [Fact]
-    public void The201stOrderInAMinuteIsRefusedUnlessTheWaitSettingIsRaised()
+    public void The601stOrderInAMinuteIsRefusedUnlessTheWaitSettingIsRaised()
     {
         OfflineBroker broker = Broker();
         using var harness = new ClientHarness();
@@ -1584,24 +1584,24 @@ public sealed class OfflineBrokerRestTests : IDisposable
             broker.Options(new ClientConfig { AlgoId = "111111", OrderRateLimitPerSecond = 30 }), broker.ClientId);
         DateTimeOffset first = harness.Clock.GetUtcNow();
 
-        for (int i = 0; i < 200; i++)
+        for (int i = 0; i < 600; i++)
         {
             client.PlaceOrder(LimitBuy, cancellationToken: Ct);
         }
 
         Assert.True(harness.Clock.GetUtcNow() - first < TimeSpan.FromSeconds(60));
         Assert.Throws<RateLimitException>(() => client.PlaceOrder(LimitBuy, cancellationToken: Ct));
-        Assert.Equal(200, broker.Orders.Count);
+        Assert.Equal(600, broker.Orders.Count);
 
         using TradeSmart patient = harness.CreateWithRealTransport(
             broker.Options(new ClientConfig { AlgoId = "111111", OrderRateLimitPerSecond = 30, OrderRateLimitMaxWait = 60 }), broker.ClientId);
-        for (int i = 0; i < 200; i++)
+        for (int i = 0; i < 600; i++)
         {
             patient.PlaceOrder(LimitBuy, cancellationToken: Ct);
         }
 
         patient.PlaceOrder(LimitBuy, cancellationToken: Ct); // waits on the clock for the oldest order to leave the minute
-        Assert.Equal(401, broker.Orders.Count);
+        Assert.Equal(1201, broker.Orders.Count);
     }
 
     [Fact]

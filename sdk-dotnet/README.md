@@ -4,7 +4,7 @@ TradeSmart's official SDK for the [TradeSmart API V2](https://apidocs.tradesmart
 .NET 10 or newer (C#, F# and Visual Basic). Log in once a day, read your account, find instruments,
 place and manage orders, and stream live prices and order updates.
 
-> **Version 2.2.0 (unreleased). TradeSmart SDK behaviour 2.0 — full.** Everything the shared behaviour
+> **Version 2.2.0. TradeSmart SDK behaviour 2.0 — full.** Everything the shared behaviour
 > contract describes is implemented and passes the shared conformance vectors (every file, each case
 > C# can express): REST calls, orders with GTT and OCO, sliced orders, the script master, the live
 > stream and live option chains, option Greeks and analytics, the `dnx TradeSmart.Tool login` command

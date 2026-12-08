@@ -12,13 +12,16 @@ namespace TradeSmartOnline.Sdk.Tests.Unit;
 /// </summary>
 public sealed class RateLimiterTests
 {
-    private const string Orders = RequestNames.PlaceOrderGroup;
+    private const string Orders = RequestNames.OrdersGroup;
     private const string Quotes = RequestNames.QuotesGroup;
     private const string TpSeries = RequestNames.TpSeriesGroup;
     private const string OptionChain = RequestNames.OptionChainGroup;
 
     private static readonly DateTimeOffset Start = new(2026, 11, 30, 4, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan Generous = TimeSpan.FromSeconds(10);
+
+    /// <summary>A lowered minute window (the default is 600 since 2026-12-05) so a test fills it in 20 seconds.</summary>
+    private static readonly ClientConfig TwoHundredPerMinute = ClientConfig.Default with { OrderRateLimitPerMinute = 200 };
     private static readonly TimeSpan Minute = TimeSpan.FromSeconds(60);
 
     public static TheoryData<bool> BothForms() => [false, true];
@@ -52,14 +55,14 @@ public sealed class RateLimiterTests
     [MemberData(nameof(BothForms))]
     public async Task TwoHundredOrdersPerMinuteHold(bool useAsync)
     {
-        var (clock, sleeper, limiter) = Make(ClientConfig.Default);
+        var (clock, sleeper, limiter) = Make(TwoHundredPerMinute);
         await TakeEverySecond(limiter, clock, Orders, perSecond: 10, seconds: 20, useAsync);
 
         // t = 20 s: the second window is free, the minute window is full until t = 60 s: a 40 s wait is above the
         // 1 s order_rate_limit_max_wait, so the order is refused at once and nothing is recorded.
         var refused = await Assert.ThrowsAsync<RateLimitException>(() => Take(limiter, Orders, useAsync));
 
-        Assert.Equal("client-side rate limit for place_order (200 per minute)", refused.Message);
+        Assert.Equal("client-side rate limit for orders (200 per minute)", refused.Message);
         Assert.Equal("PlaceOrder", refused.Endpoint);
         Assert.Null(refused.HttpStatus);
         Assert.Equal(TimeSpan.FromSeconds(40), refused.RetryAfter);
@@ -74,7 +77,7 @@ public sealed class RateLimiterTests
     [MemberData(nameof(BothForms))]
     public async Task AnOrderWaitsForTheMinuteWindowWithinALargerMaxWait(bool useAsync)
     {
-        var (clock, sleeper, limiter) = Make(ClientConfig.Default with { OrderRateLimitMaxWait = 60 });
+        var (clock, sleeper, limiter) = Make(TwoHundredPerMinute with { OrderRateLimitMaxWait = 60 });
         await TakeEverySecond(limiter, clock, Orders, perSecond: 10, seconds: 20, useAsync);
 
         await Take(limiter, Orders, useAsync);
@@ -91,7 +94,7 @@ public sealed class RateLimiterTests
 
         var refused = await Assert.ThrowsAsync<RateLimitException>(() => Take(limiter, Orders, useAsync));
 
-        Assert.Equal("client-side rate limit for place_order (10 per second)", refused.Message);
+        Assert.Equal("client-side rate limit for orders (10 per second)", refused.Message);
         Assert.Equal(TimeSpan.FromSeconds(1), refused.RetryAfter);
         Assert.Empty(sleeper.Waits);
     }
@@ -106,7 +109,7 @@ public sealed class RateLimiterTests
 
         var refused = await Assert.ThrowsAsync<RateLimitException>(() => Take(limiter, Orders, useAsync));
 
-        Assert.Equal("client-side rate limit for place_order (10 per second)", refused.Message);
+        Assert.Equal("client-side rate limit for orders (10 per second)", refused.Message);
         Assert.Equal(TimeSpan.FromMilliseconds(750), refused.RetryAfter);
         Assert.Null(refused.HttpStatus);
         Assert.Empty(sleeper.Waits);
@@ -226,9 +229,9 @@ public sealed class RateLimiterTests
     {
         var (_, _, limiter) = Make(ClientConfig.Default);
 
-        Assert.Throws<ArgumentException>(() => limiter.Acquire("orders", "PlaceOrder", TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentException>(() => limiter.Acquire("place_order", "PlaceOrder", TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<ArgumentException>(
-            () => limiter.AcquireAsync("orders", "PlaceOrder", TestContext.Current.CancellationToken).AsTask());
+            () => limiter.AcquireAsync("place_order", "PlaceOrder", TestContext.Current.CancellationToken).AsTask());
     }
 
     [Theory]
@@ -346,7 +349,7 @@ public sealed class RateLimiterTests
     [Fact]
     public void WaitForIsZeroWhileTheCallsFitTheWindow()
     {
-        var (clock, sleeper, limiter) = Make(ClientConfig.Default);
+        var (clock, sleeper, limiter) = Make(TwoHundredPerMinute);
 
         Assert.Equal(TimeSpan.Zero, limiter.WaitFor(Orders, 200, Minute));
         limiter.Acquire(Orders, "PlaceOrder", TestContext.Current.CancellationToken);
@@ -359,7 +362,7 @@ public sealed class RateLimiterTests
     [Fact]
     public void WaitForIsTheTimeUntilTheOldestCallsLeaveTheWindow()
     {
-        var (clock, _, limiter) = Make(ClientConfig.Default);
+        var (clock, _, limiter) = Make(TwoHundredPerMinute);
 
         // 10 calls at t = 0 s, 1 s, ..., 19 s: 200 in the minute window, the oldest ten at t = 0.
         for (int s = 0; s < 20; s++)
