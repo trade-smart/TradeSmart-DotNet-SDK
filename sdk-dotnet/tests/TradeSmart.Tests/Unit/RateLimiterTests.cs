@@ -215,6 +215,26 @@ public sealed class RateLimiterTests
 
     [Theory]
     [MemberData(nameof(BothForms))]
+    public async Task TpSeriesAllowsFiveHundredAMinuteAndQuotesAThousand(bool useAsync)
+    {
+        var (clock, sleeper, limiter) = Make(ClientConfig.Default with { RateLimitMode = "raise" });
+
+        // 500 TPSeries calls in 5 s (100 a second, never over the second window), then the 501st in the same minute.
+        await TakeEverySecond(limiter, clock, TpSeries, perSecond: 100, seconds: 5, useAsync);
+        var tpRefused = await Assert.ThrowsAsync<RateLimitException>(() => Take(limiter, TpSeries, useAsync));
+        Assert.Equal("client-side rate limit for tpseries (500 per minute)", tpRefused.Message);
+        Assert.Equal("TPSeries", tpRefused.Endpoint);
+        Assert.Equal(TimeSpan.FromSeconds(55), tpRefused.RetryAfter);
+
+        // The quotes group keeps its 1000 a minute.
+        await TakeEverySecond(limiter, clock, Quotes, perSecond: 100, seconds: 10, useAsync);
+        var quotesRefused = await Assert.ThrowsAsync<RateLimitException>(() => Take(limiter, Quotes, useAsync));
+        Assert.Equal("client-side rate limit for quotes (1000 per minute)", quotesRefused.Message);
+        Assert.Empty(sleeper.Waits);
+    }
+
+    [Theory]
+    [MemberData(nameof(BothForms))]
     public async Task AnEndpointWithoutAGroupNeverWaits(bool useAsync)
     {
         var (_, sleeper, limiter) = Make(ClientConfig.Default with { RateLimitMode = "raise" });

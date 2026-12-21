@@ -4,6 +4,85 @@ All notable changes to the TradeSmart SDK for .NET (NuGet package `TradeSmart`) 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [2.3.0] — 2026-12-21
+
+Default `User-Agent`: `tradesmart-dotnet/2.3.0`. A minor release: the sandbox switch, which lets the
+same program run against TradeSmart's sandbox (its test environment) and against your live account.
+
+### Added
+
+- **`ClientConfig.Environment`** (a `TradeSmartEnvironment?`: `Production` or `Sandbox`; not set,
+  `null`, means production), the enum `TradeSmartEnvironment`, the four constants
+  `ClientConfig.SandboxBaseUrl`, `SandboxWsUrl`, `SandboxAuthorizeUrl` and
+  `SandboxScriptMasterBaseUrl`, and the property `Environment` on `TradeSmart` and `TradeSmartStream`.
+  In the sandbox every address left at its production default is replaced when the client or stream is
+  built, and the production host, a non-ASCII host and a `%` or `\` in the host part (an encoded host)
+  are refused in `BaseUrl`, `WsUrl` and `AuthorizeUrl`. `ToString()` of a client or stream shows the
+  environment, and a sandbox client or stream logs one INFO line (`sandbox
+  environment: REST host <host>`). Any other value of the `FromDictionary` key `environment` is a
+  `ConfigurationException`.
+- **`TRADESMART_ENVIRONMENT`**, read by `FromEnv()` on the client and the stream and by the `login`, `token-path` and
+  `logout` commands, nowhere else (`production` or
+  `sandbox`; a bad value, or one that contradicts the config, is a `ConfigurationException`). The
+  sandbox reads its own variables (`TRADESMART_SANDBOX_CLIENT_ID`, `TRADESMART_SANDBOX_ACCESS_TOKEN`,
+  `TRADESMART_SANDBOX_APP_KEY`, `TRADESMART_SANDBOX_SECRET_KEY`, `TRADESMART_SANDBOX_TOKEN_FILE`) and
+  its own saved login; neither environment reads the other's.
+- **`dnx TradeSmart.Tool login --sandbox`**, also `token-path --sandbox` and `logout --sandbox` (or
+  `TRADESMART_ENVIRONMENT=sandbox`): the sandbox login page, `sandbox-token.json` (it holds
+  `"environment": "sandbox"`) and `sandbox-credentials.json`. The command never saves over or removes a
+  login of the other environment, and a client refuses a saved login of the other environment.
+- The guide [The sandbox](docs/sandbox.md), the example `examples/SandboxCheck` and the conformance
+  vectors `environment.json`.
+- Messages that say which environment is in use: a refusal from the server (`AuthenticationException`,
+  also a `GenerateSession` refusal, `GenAcsTok failed: <reason>`) ends with
+  ` (this client: <environment>, <host>)`, a stream's authentication refusal with
+  ` (this stream: <environment>, <host>)`; when `TRADESMART_ENVIRONMENT=sandbox` chose the sandbox,
+  `FromEnv()` errors (also the first call of a client built without a token) end with
+  `(selected by TRADESMART_ENVIRONMENT=sandbox; unset it, or set it to production, for your live account)`,
+  which the `login`, `token-path` and `logout` commands also print; a production `FromEnv()` that finds no
+  production login but a sandbox one says ` (a sandbox login exists at <path>; ...)`; a production client
+  or stream holding a sandbox address (a config copied from a sandbox client) logs a Warning
+  `environment 'production' uses the sandbox host in <field>; ...`.
+- `login --sandbox` prompts read `Sandbox client id: `, `Sandbox app key: ` and `Sandbox secret key: `,
+  and right before asking for a value whose production variable is set it says so on stderr
+  (`TRADESMART_CLIENT_ID is ignored in the sandbox; set TRADESMART_SANDBOX_CLIENT_ID`; the value is never
+  shown).
+- The Docker `login` service passes `TRADESMART_ENVIRONMENT` and the `TRADESMART_SANDBOX_*` variables
+  (not the token-file variables).
+
+### Changed
+
+- **One stream per login is now documented, and the log says when it is the likely problem.** TradeSmart
+  keeps only the newest stream connection of a login, so two streams of one login close each other in a
+  loop. When the server closes a stream normally (code 1000), the warning now reads `WebSocket connection
+  closed by the server (code 1000); reconnecting. If this repeats, another stream is probably using this
+  login: ...` instead of `WebSocket connection lost; reconnecting`. Reconnecting itself is unchanged.
+- **The live option chain takes common names on BFO.** `stream.OptionChain(Exchange.BFO, "SENSEX",
+  parameters)` now opens the options the exchange files under `BSXOPT`; so do `BANKEX`, `SENSEX50` and
+  the BSE stock names. The codes work as before. When nothing matches on BFO, the error lists the
+  closest names with their codes (`SENSEX (BSXOPT)`).
+- `Config` of a client or stream holds the resolved configuration (its `Environment` set);
+  `ClientConfig.Default` itself leaves it unset.
+- For production users: `ToString()` of a client or stream now also shows `environment=production`;
+  `Config` of a client built from a configuration that leaves `Environment` unset reports
+  `TradeSmartEnvironment.Production`, so the record no longer equals the configuration passed in;
+  `FromEnv()` throws a `ConfigurationException` when `TRADESMART_ENVIRONMENT` holds anything but
+  `production` or `sandbox` (blank is unset), instead of ignoring it; and `dnx TradeSmart.Tool login`
+  and `logout` first read the existing token file's environment: they refuse to save over, or remove,
+  a sandbox login.
+- The login and logout refusals of the other environment's login name the command that removes it:
+  `<path> holds a <environment> login; use another --token-file, or remove it with: dnx TradeSmart.Tool logout [--sandbox] --token-file <path>`
+  and `<path> holds a <environment> login; not removed; remove it with: ...`, followed by
+  ` (PowerShell)` when only PowerShell takes the quoted path and by ` (unset TRADESMART_ENVIRONMENT first)`
+  when that variable is set; the forget-keys hints get the same ` (PowerShell)` mark.
+- The sandbox login's last line says when `FromEnv()` uses the saved file: `... uses it when the config
+  sets environment sandbox or TRADESMART_ENVIRONMENT=sandbox.`
+- `TradeSmartStream.FromClient` with a config naming the other environment now ends
+  `...; leave Environment unset in the stream's config (or pass no config) and the stream takes the client's`.
+- A `FromEnv()` error about a saved login of the other environment names the login command once.
+- `HistoricalData` (`TPSeries`) calls are now limited client-side to 500 per minute (was 1000); the per-second limit
+  (100) and the quote limits are unchanged.
+
 ## [2.2.0] — 2026-12-08
 
 **TradeSmart SDK behaviour 2.0 — full.** The first release of the .NET SDK. Every item of the shared

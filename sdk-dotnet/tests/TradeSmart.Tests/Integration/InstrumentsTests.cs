@@ -17,7 +17,7 @@ namespace TradeSmartOnline.Sdk.Tests.Integration;
 /// </summary>
 public sealed class InstrumentsTests
 {
-    private const string SdkToken = "tradesmart-dotnet/2.2.0";
+    private const string SdkToken = "tradesmart-dotnet/2.3.0";
     private const string Content = "Exchange,Token,TradingSymbol,\nNSE,22,ACC-EQ,\nNSE,1594,INFY-EQ,\n";
 
     /// <summary>The harness clock: 2026-11-30 15:00 IST; the last daily refresh was 07:00 IST (01:30 UTC) today.</summary>

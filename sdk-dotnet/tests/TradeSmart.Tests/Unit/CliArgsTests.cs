@@ -46,7 +46,7 @@ public sealed class CliArgsTests
     {
         var args = CliArgs.Parse([]);
 
-        Assert.Equal(new CliArgs("login", null, null, null, 8080, false, "127.0.0.1", false, false), args);
+        Assert.Equal(new CliArgs("login", null, null, null, 8080, false, "127.0.0.1", false, false, false), args);
         Assert.Equal(8080, CliArgs.DefaultPort);
         Assert.Equal("127.0.0.1", CliArgs.Loopback);
     }
@@ -61,7 +61,27 @@ public sealed class CliArgsTests
         ]);
 
         Assert.Equal(
-            new CliArgs("login", "t.json", "SYNTH01", "app-1", 9090, true, "0.0.0.0", true, false), args);
+            new CliArgs("login", "t.json", "SYNTH01", "app-1", 9090, true, "0.0.0.0", true, false, false), args);
+    }
+
+    [Theory]
+    [InlineData("login")]
+    [InlineData("token-path")]
+    [InlineData("logout")]
+    public void SandboxIsAFlagOfEveryCommand(string command)
+    {
+        Assert.True(CliArgs.Parse([command, "--sandbox"]).Sandbox);
+        Assert.False(CliArgs.Parse([command]).Sandbox);
+    }
+
+    [Fact]
+    public void SandboxTakesNoValueAndDefaultsToLogin()
+    {
+        Assert.True(CliArgs.Parse(["--sandbox"]).Sandbox);
+        Assert.Equal("login", CliArgs.Parse(["--sandbox"]).Command);
+        Assert.Equal(
+            "--sandbox takes no value",
+            Assert.Throws<CliUsageException>(() => CliArgs.Parse(["--sandbox=yes"])).Message);
     }
 
     [Fact]
@@ -75,7 +95,7 @@ public sealed class CliArgsTests
     {
         var args = CliArgs.Parse(["logout", "--forget-keys", "--client-id", "SYNTH01", "--token-file", "t.json"]);
 
-        Assert.Equal(new CliArgs("logout", "t.json", "SYNTH01", null, 8080, false, "127.0.0.1", false, true), args);
+        Assert.Equal(new CliArgs("logout", "t.json", "SYNTH01", null, 8080, false, "127.0.0.1", false, true, false), args);
     }
 
     [Theory]
@@ -97,7 +117,8 @@ public sealed class CliArgsTests
             [
                 "Usage: dnx TradeSmart.Tool [login|token-path|logout]", "token-path", "logout", "--token-file PATH",
                 "--client-id ID", "--app-key KEY", "--port PORT", "--listen-host IP", "--no-browser",
-                "--no-save-keys", "--forget-keys", "http://127.0.0.1:PORT/callback", "TRADESMART_SECRET_KEY",
+                "--no-save-keys", "--forget-keys", "--sandbox", "TRADESMART_SANDBOX_TOKEN_FILE", "TRADESMART_SANDBOX_CLIENT_ID",
+                "TRADESMART_SANDBOX_SECRET_KEY", "TRADESMART_ENVIRONMENT=sandbox", "http://127.0.0.1:PORT/callback", "TRADESMART_SECRET_KEY",
                 "Exit codes: 0 success, 1 login failed or cancelled, 2 usage or configuration error.",
             ])
         {

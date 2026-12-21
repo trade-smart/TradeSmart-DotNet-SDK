@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using TradeSmartOnline.Sdk.Core.Auth;
 using TradeSmartOnline.Sdk.Core.Json;
 using TradeSmartOnline.Sdk.Core.Types;
 using TradeSmartOnline.Sdk.Errors;
@@ -18,6 +19,21 @@ public sealed record ClientConfig
 {
     /// <summary>What <see cref="ToString"/> shows for a set algo ID.</summary>
     private const string AlgoIdMask = "***";
+
+    /// <summary>
+    /// The sandbox REST base URL, used when <see cref="Environment"/> is <see cref="TradeSmartEnvironment.Sandbox"/>. Use the
+    /// setting, never this address set by hand: set by hand, the client stays production.
+    /// </summary>
+    public const string SandboxBaseUrl = "https://kambala-uat.tradesmartonline.in/NorenWClientAPIV2";
+
+    /// <summary>The sandbox WebSocket URL (see <see cref="SandboxBaseUrl"/>).</summary>
+    public const string SandboxWsUrl = "wss://kambala-uat.tradesmartonline.in/NorenWSAPIExtra/";
+
+    /// <summary>The sandbox OAuth authorize URL (see <see cref="SandboxBaseUrl"/>).</summary>
+    public const string SandboxAuthorizeUrl = "https://kambala-uat.tradesmartonline.in/OAuthlogin/authorize/oauth";
+
+    /// <summary>The sandbox's script-master base URL: the sandbox uses production's script master.</summary>
+    public const string SandboxScriptMasterBaseUrl = "https://v2api.tradesmartonline.in";
 
     /// <summary>The default configuration (valid as it is).</summary>
     public static ClientConfig Default { get; } = new();
@@ -139,6 +155,15 @@ public sealed record ClientConfig
     public string? InstrumentsDir { get; init; }
 
     /// <summary>
+    /// The environment (contract §6.8): <see langword="null"/> (not set) is production, or, for <c>FromEnv</c> only,
+    /// whatever <c>TRADESMART_ENVIRONMENT</c> names. <see cref="TradeSmartEnvironment.Sandbox"/> replaces every address
+    /// left at its production default with the sandbox's when the client or stream is built, and refuses the production
+    /// host in <see cref="BaseUrl"/>, <see cref="WsUrl"/> and <see cref="AuthorizeUrl"/>. A client or stream keeps a
+    /// resolved copy (<c>Config</c>) whose environment is set; <see cref="Default"/> itself leaves it unset.
+    /// </summary>
+    public TradeSmartEnvironment? Environment { get; init; }
+
+    /// <summary>
     /// The application's logger factory; <see langword="null"/> logs nothing. The SDK never configures logging. Not a
     /// contract setting, so not part of <see cref="FromDictionary"/>.
     /// </summary>
@@ -210,6 +235,7 @@ public sealed record ClientConfig
         Append(text, nameof(ScriptMasterRefreshTime), ScriptMasterRefreshTime);
         Append(text, nameof(ScriptMasterRecheckMinutes), ScriptMasterRecheckMinutes);
         Append(text, nameof(InstrumentsDir), InstrumentsDir);
+        Append(text, nameof(Environment), Environment is null ? null : Environments.Wire(Environment.Value));
         text.Append(nameof(LoggerFactory)).Append(" = ").Append(LoggerFactory is null ? "null" : LoggerFactory.GetType().Name);
         return text.Append(" }").ToString();
     }
@@ -364,6 +390,11 @@ public sealed record ClientConfig
             throw Fail("instruments_dir must be a non-empty path or null");
         }
 
+        if (Bad("environment") || (Environment is { } environment && !Enum.IsDefined(environment)))
+        {
+            throw Fail("environment must be 'production' or 'sandbox'");
+        }
+
         return this;
     }
 
@@ -393,6 +424,14 @@ public sealed record ClientConfig
             "rate_limit_mode" => value is string s ? this with { RateLimitMode = s } : null,
             "algo_id" => value is null or string ? this with { AlgoId = (string?)value } : null,
             "instruments_dir" => value is null or string ? this with { InstrumentsDir = (string?)value } : null,
+            "environment" => value switch
+            {
+                null => this with { Environment = null },
+                TradeSmartEnvironment typed => this with { Environment = typed },
+                "production" => this with { Environment = TradeSmartEnvironment.Production },
+                "sandbox" => this with { Environment = TradeSmartEnvironment.Sandbox },
+                _ => null,
+            },
             "log_payloads" => value is bool b ? this with { LogPayloads = b } : null,
             "check_token_expiry" => value is bool b ? this with { CheckTokenExpiry = b } : null,
             "connect_timeout" => Number(value) is double d ? this with { ConnectTimeout = d } : null,

@@ -16,6 +16,9 @@
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- Binary-compatibility baseline (D12): `dotnet pack` fails on a break against this released version. Raise it
+         to each later release in the commit after that release. -->
+    <PackageValidationBaselineVersion>2.2.0</PackageValidationBaselineVersion>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>

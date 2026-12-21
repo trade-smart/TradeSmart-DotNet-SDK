@@ -61,6 +61,7 @@ internal sealed class Connection
     private int _dropped;
     private volatile bool _closing;
     private volatile bool _closedByPeer;
+    private volatile bool _closedNormally;
     private volatile bool _open;
 
     /// <summary>Creates the connection; nothing is opened until <see cref="OpenAsync"/>.</summary>
@@ -98,6 +99,9 @@ internal sealed class Connection
 
     /// <summary>Whether the server closed the socket with a close frame this side had not asked for.</summary>
     public bool ClosedByPeer => _closedByPeer;
+
+    /// <summary>Whether <see cref="ClosedByPeer"/>'s close frame had the code 1000, a normal close, or no code (.NET reports both as 1000).</summary>
+    public bool ClosedNormally => _closedNormally;
 
     /// <summary>When the last complete message arrived (a <see cref="TimeProvider.GetTimestamp"/> value).</summary>
     public long LastFrameTimestamp => Interlocked.Read(ref _lastFrame);
@@ -216,6 +220,7 @@ internal sealed class Connection
                     _log.Write(LogCategory.Stream, LogLevel.Debug, "WebSocket closed by the server");
                     if (!_closing)
                     {
+                        _closedNormally = result.CloseStatus == WebSocketCloseStatus.NormalClosure;
                         _closedByPeer = true; // not the answer to our own close
                     }
 

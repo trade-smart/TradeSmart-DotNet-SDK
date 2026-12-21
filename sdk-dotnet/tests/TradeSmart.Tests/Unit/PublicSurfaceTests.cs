@@ -21,6 +21,7 @@ public sealed class PublicSurfaceTests
         [""] =
         [
             "AccessToken", "ClientConfig", "PriceInput", "Prices", "Rejections", "SdkVersion", "Secret", "TimeInput", "TradeSmart",
+            "TradeSmartEnvironment",
             "TradeSmartOptions",
         ],
         ["Analytics"] = ["Analytics", "BuildupReading", "MaxPain"],

@@ -36,7 +36,7 @@ public sealed partial class TradeSmartStream
     /// <see cref="SubscribeTouchline"/>.
     /// </summary>
     /// <param name="exchange"><c>NFO</c>, <c>BFO</c>, <c>MCX</c>, <c>CDS</c> or <c>BCD</c>.</param>
-    /// <param name="symbol">The script master's <c>Symbol</c> (<c>NIFTY</c>; the SENSEX options on BFO are <c>BSXOPT</c>), compared trimmed and ignoring case.</param>
+    /// <param name="symbol">The script master's <c>Symbol</c> (<c>NIFTY</c>; on BFO the common name, <c>SENSEX</c>, or the code in the file, <c>BSXOPT</c>), compared trimmed and ignoring case.</param>
     /// <param name="parameters">The expiry, strike, count, underlying, automatic recentre and <c>Updated</c> handler; at least a strike or an underlying.</param>
     /// <returns>
     /// The chain; already closed (its keys released, no further <c>Updated</c>) when its own first <c>Updated</c> handler

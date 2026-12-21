@@ -8,6 +8,10 @@
 // QUANTITY is in units, a whole number of lots. The price is 50% below the last price, rounded to the
 // tick; never a MARKET order. Cancelling the run (Ctrl+C) stops further slices; the ids placed so far
 // are in the exception's Data.
+//
+// Try it in the sandbox first (TradeSmart's test environment, not your live account): run
+// `dnx TradeSmart.Tool login --sandbox` once, then run this with TRADESMART_ENVIRONMENT=sandbox set in the
+// same shell (see docs/sandbox.md). The first line it prints names the environment.
 using TradeSmartOnline.Sdk;
 using TradeSmartOnline.Sdk.Enums;
 using TradeSmartOnline.Sdk.Errors;
@@ -31,6 +35,8 @@ Console.CancelKeyPress += (_, e) =>
 };
 
 await using var client = TradeSmart.FromEnv();
+// Before anything is sent: which account the order goes to.
+Console.WriteLine($"Environment: {client.Environment} (REST {client.Config.BaseUrl})");
 var match = (await client.SearchInstrumentsAsync(symbol)).FirstOrDefault(m => m.Exchange == "NFO" && m.Tradingsymbol == symbol);
 if (match?.Token is not { } token)
 {

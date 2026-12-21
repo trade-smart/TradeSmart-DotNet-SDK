@@ -61,9 +61,12 @@ using var client = TradeSmart.FromEnv(new ClientConfig { LoggerFactory = loggerF
 ## What is logged
 
 - **Information:** one line per order call (`PlaceOrder accepted order_id=... in 42 ms`) and a
-  summary per complete sliced order.
+  summary per complete sliced order; in the category `tradesmart`, one line when a sandbox
+  client or stream is built (`sandbox environment: REST host <host>`; nothing in production). A production client or stream
+  with an address on the sandbox host logs a warning for each such field (see [The sandbox](sandbox.md#go-live)).
 - **Warning:** an order whose outcome is unknown (`PlaceOrder: order status unknown; check orders()
-  before acting`), a sliced order that stopped part-way, a stream falling behind or receiving an
+  before acting`), a sliced order that stopped part-way, a stream connection that was lost,
+  closed by the server or silent (see [Streaming](streaming.md)), a stream falling behind or receiving an
   oversized message, a script-master re-check that failed, a stream handler that did not finish in
   time at `Stop`, messages a stop left undelivered to a `MessageAsync` handler (how many, and how many
   were order or position updates).

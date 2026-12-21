@@ -5,7 +5,7 @@ when they call it.
 
 ## One contract, several SDKs
 
-TradeSmart's SDKs for Python, JavaScript, Java and .NET follow one language-neutral behaviour
+TradeSmart's SDKs for Python, JavaScript, Java, .NET, Go and Rust follow one language-neutral behaviour
 contract, with shared conformance vectors (inputs and expected outputs as JSON) and test fixtures.
 The Python SDK is the reference. The .NET SDK runs every vector file of the contract, the required
 level and the recommended one, in its own test suite (the few cases C# cannot express are pinned with

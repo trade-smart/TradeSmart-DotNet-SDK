@@ -470,6 +470,68 @@ public sealed class OfflineBrokerStreamTests : IDisposable
         Assert.Empty(broker.Requests); // the script master download is the only HTTP traffic, never a REST call
     }
 
+    /// <summary>Four SENSEX strikes, filed under <c>BSXOPT</c> as on BFO; returns their expiry.</summary>
+    private static DateOnly AddSensex(OfflineBroker broker)
+    {
+        DateOnly expiry = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30);
+        string date = expiry.ToString("yyMMM", CultureInfo.InvariantCulture).ToUpperInvariant();
+        int next = 62000;
+        foreach (decimal strike in (decimal[])[84000m, 84100m, 84200m, 84300m])
+        {
+            foreach (string side in (string[])["CE", "PE"])
+            {
+                string token = (next++).ToString(CultureInfo.InvariantCulture);
+                broker.AddInstrument(new Instrument("BFO", token, "SENSEX" + date + strike.ToString(CultureInfo.InvariantCulture) + side)
+                {
+                    LotSize = 20,
+                    InstrumentType = "OPTIDX",
+                    Expiry = expiry,
+                    Strike = strike,
+                    OptionType = side,
+                    Underlying = "BSXOPT",
+                });
+            }
+        }
+
+        return expiry;
+    }
+
+    [Fact]
+    public void ABfoLiveChainOpensByItsCommonNameAndRecentres()
+    {
+        OfflineBroker broker = Broker();
+        DateOnly expiry = AddSensex(broker);
+        TradeSmartStream stream = Steady(broker, new Recorder());
+        using LiveOptionChain chain = stream.OptionChain(
+            Exchange.BFO, " sensex ", new OptionChainParams { Expiry = expiry, Strike = 84000, Count = 1 });
+
+        Assert.Equal("sensex", chain.Symbol); // as passed, trimmed: never the code found for it
+        Assert.Equal([84000m, 84100m], chain.Strikes);
+        Until(() => chain.Rows().Count == 4, "the rows");
+
+        chain.Recenter(84200);
+
+        Assert.Equal([84200m, 84300m], chain.Strikes);
+        Assert.Equal("sensex", chain.Snapshot().Tradingsymbol);
+        Assert.Empty(broker.Requests);
+    }
+
+    [Fact]
+    public async Task ABfoLiveChainOpensByItsCommonNameAndRecentresAsync()
+    {
+        OfflineBroker broker = Broker();
+        DateOnly expiry = AddSensex(broker);
+        TradeSmartStream stream = Steady(broker, new Recorder());
+        await using LiveOptionChain chain = await stream.OptionChainAsync(
+            Exchange.BFO, "Sensex", new OptionChainParams { Expiry = expiry, Strike = 84000, Count = 1 }, Ct);
+
+        Assert.Equal([84000m, 84100m], chain.Strikes);
+
+        await chain.RecenterAsync(84200, Ct);
+
+        Assert.Equal([84200m, 84300m], chain.Strikes);
+    }
+
     // ------------------------------------------------------------------ the stream server (RFC 6455, raw sockets)
 
     /// <summary>The stream server's port, read from a client the test disposes.</summary>

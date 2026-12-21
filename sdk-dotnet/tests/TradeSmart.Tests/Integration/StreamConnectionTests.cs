@@ -52,7 +52,7 @@ public sealed class StreamConnectionTests
 
         await h.Engine.ConnectAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal("tradesmart-dotnet/2.2.0", h.Server.WaitForPeer(0).Headers["User-Agent"]);
+        Assert.Equal("tradesmart-dotnet/2.3.0", h.Server.WaitForPeer(0).Headers["User-Agent"]);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class StreamConnectionTests
 
         await h.Engine.ConnectAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal("my-app/1.0 tradesmart-dotnet/2.2.0", h.Server.WaitForPeer(0).Headers["User-Agent"]);
+        Assert.Equal("my-app/1.0 tradesmart-dotnet/2.3.0", h.Server.WaitForPeer(0).Headers["User-Agent"]);
     }
 
     [Theory]
@@ -90,6 +90,12 @@ public sealed class StreamConnectionTests
 
         Assert.Equal("WebSocket", e.Endpoint);
         Assert.Contains("rejected", e.Message, StringComparison.Ordinal);
+        // The reject names the stream's environment and WebSocket host (contract §4.2, §9.1).
+        var ws = new Uri(h.Server.Url);
+        Assert.Equal(
+            "WebSocket authentication rejected (s=Not_Ok) (this stream: production, " + ws.Host + ":"
+                + ws.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")",
+            e.Message);
         Assert.Equal(StreamState.CLOSED, h.Engine.State);
         Assert.Equal(
             [StreamState.CONNECTING, StreamState.AUTHENTICATING, StreamState.CLOSED], h.States);
@@ -622,6 +628,35 @@ public sealed class StreamConnectionTests
         Assert.Equal(1, h.Engine.ReconnectCount);
         Assert.Contains(
             h.Logs.Lines, l => l.Level == LogLevel.Warning && l.Message == "WebSocket connection lost; reconnecting");
+    }
+
+    [Theory]
+    [InlineData(
+        1000,
+        "WebSocket connection closed by the server (code 1000); reconnecting. "
+        + "If this repeats, another stream is probably using this login: "
+        + "TradeSmart keeps only the newest stream connection of a login")]
+    [InlineData( // .NET reports a close frame without a code as 1000 (docs/deviations.md, "Streams")
+        null,
+        "WebSocket connection closed by the server (code 1000); reconnecting. "
+        + "If this repeats, another stream is probably using this login: "
+        + "TradeSmart keeps only the newest stream connection of a login")]
+    [InlineData(1001, "WebSocket connection lost; reconnecting")]
+    public async Task ANormalCloseByTheServerNamesTheLikelySecondStream(int? code, string expected)
+    {
+        await using var h = new Harness();
+        await h.Engine.ConnectAsync(TestContext.Current.CancellationToken);
+
+        h.Server.WaitForPeer(0).SendClose(code);
+        h.WaitForState(StreamState.RECONNECTING);
+        _ = h.AdvanceUntilPeer(1);
+        h.WaitForState(StreamState.CONNECTED, 2);
+
+        string line = Assert.Single(
+            h.Logs.Lines.Where(
+                l => l.Level == LogLevel.Warning && l.Message.Contains("; reconnecting", StringComparison.Ordinal))
+            .Select(l => l.Message));
+        Assert.Equal(expected, line);
     }
 
     [Fact]

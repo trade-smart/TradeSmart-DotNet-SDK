@@ -63,7 +63,7 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
     /// <param name="environment">The environment (<c>FromEnv</c>, and the script master's cache folder).</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="sleeper">How waits wait; <see langword="null"/> for the clock's own timers.</param>
-    /// <param name="missingTokenReason">Why <c>FromEnv</c> found no token, or <see langword="null"/>.</param>
+    /// <param name="missingToken">Why <c>FromEnv</c> found no token, or <see langword="null"/>.</param>
     internal TradeSmart(
         string clientId,
         TradeSmartOptions? options,
@@ -71,7 +71,7 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
         IEnvironment environment,
         TimeProvider timeProvider,
         ISleeper? sleeper,
-        string? missingTokenReason = null)
+        MissingToken? missingToken = null)
     {
         ArgumentNullException.ThrowIfNull(environment);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -81,7 +81,7 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
             throw new ConfigurationException("set either TradeSmartOptions.AccessToken or TradeSmartOptions.Token, not both");
         }
 
-        ClientConfig config = (options.Config ?? ClientConfig.Default).Validate();
+        ClientConfig config = Environments.Resolve((options.Config ?? ClientConfig.Default).Validate(), null);
         _credentials = new Credentials(
             clientId,
             (object?)options.Token ?? options.AccessToken,
@@ -89,10 +89,11 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
             options.SecretKey is null ? null : new Secret(options.SecretKey),
             config,
             timeProvider,
-            missingTokenReason);
+            missingToken);
         _time = timeProvider;
         Config = config;
         var log = new SdkLog(config.LoggerFactory);
+        Environments.Announce(config, log);
         Engine = new CallEngine(
             config,
             transport ?? new HandlerTransport(config),
@@ -110,6 +111,12 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
 
     /// <summary>The configuration (validated).</summary>
     public ClientConfig Config { get; }
+
+    /// <summary>
+    /// The environment this client talks to (contract §6.8): <see cref="TradeSmartEnvironment.Production"/> unless the
+    /// configuration (or, for <see cref="FromEnv(ClientConfig?)"/>, <c>TRADESMART_ENVIRONMENT</c>) chose the sandbox.
+    /// </summary>
+    public TradeSmartEnvironment Environment => Environments.Effective(Config);
 
     /// <summary>
     /// The token when it was set as an <see cref="Sdk.AccessToken"/> (by <see cref="GenerateSession"/>,
@@ -144,9 +151,15 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(environment);
         ArgumentNullException.ThrowIfNull(timeProvider);
-        ClientConfig validated = (config ?? ClientConfig.Default).Validate();
+        ClientConfig given = (config ?? ClientConfig.Default).Validate();
+        ClientConfig validated = Environments.Resolve(given, environment);
         ResolvedCredentials found = EnvResolver.Resolve(
-            environment, timeProvider, EnvResolver.Kind.Client, validated.CheckTokenExpiry);
+            environment,
+            timeProvider,
+            EnvResolver.Kind.Client,
+            validated.CheckTokenExpiry,
+            Environments.Effective(validated),
+            Environments.SourceOf(given, environment));
         var options = new TradeSmartOptions
         {
             AccessToken = found.EnvToken?.Reveal(),
@@ -156,7 +169,7 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
             Config = validated,
         };
         return new TradeSmart(
-            found.ClientId, options, transport, environment, timeProvider, sleeper, found.MissingTokenReason);
+            found.ClientId, options, transport, environment, timeProvider, sleeper, found.Missing);
     }
 
     /// <summary>
@@ -202,7 +215,8 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
         {
             token = Engine.Call(spec, cancellationToken);
         }
-        catch (TradeSmartException error) when (SessionError(error) is { } mapped)
+        catch (TradeSmartException error)
+            when (SessionError(error, Environments.AuthNote(Config, stream: false)) is { } mapped)
         {
             throw mapped;
         }
@@ -223,7 +237,8 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
         {
             token = await Engine.CallAsync(spec, cancellationToken).ConfigureAwait(false);
         }
-        catch (TradeSmartException error) when (SessionError(error) is { } mapped)
+        catch (TradeSmartException error)
+            when (SessionError(error, Environments.AuthNote(Config, stream: false)) is { } mapped)
         {
             throw mapped;
         }
@@ -296,23 +311,24 @@ public sealed partial class TradeSmart : IDisposable, IAsyncDisposable
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>The client id only; never a token or key.</summary>
-    /// <returns><c>TradeSmart(client_id=&lt;id&gt;)</c>.</returns>
-    public override string ToString() => "TradeSmart(client_id=" + ClientId + ")";
+    /// <summary>The client id and environment only; never a token or key.</summary>
+    /// <returns><c>TradeSmart(client_id=&lt;id&gt;, environment=&lt;production|sandbox&gt;)</c>.</returns>
+    public override string ToString() => "TradeSmart(client_id=" + ClientId + ", environment=" + Environments.Wire(Environment) + ")";
 
     /// <summary>
     /// What a failed login becomes (contract §6.3): an API error is <see cref="AuthenticationException"/> with
-    /// <c>GenAcsTok failed: &lt;emsg&gt;</c>; an unknown outcome or an unreadable answer is
+    /// <c>GenAcsTok failed: &lt;emsg&gt;</c> and the client's environment note <paramref name="note"/> (contract §4.2; an
+    /// <see cref="AuthenticationException"/> from the reply has it already); an unknown outcome or an unreadable answer is
     /// <see cref="AuthenticationException"/> telling to restart the login (the code is single-use); a provably unsent
     /// failure (no connection, a closed client, a cancellation) keeps its type. Nothing is chained.
     /// </summary>
-    private static AuthenticationException? SessionError(TradeSmartException error) => error switch
+    private static AuthenticationException? SessionError(TradeSmartException error, string note) => error switch
     {
         AuthenticationException => null,
         ApiException api => new AuthenticationException(
             api.Emsg is { } emsg && !Whitespace.IsBlank(emsg)
-                ? GenAcsTok + " failed: " + emsg
-                : GenAcsTok + " failed (no error message from the server)",
+                ? GenAcsTok + " failed: " + emsg + note
+                : GenAcsTok + " failed (no error message from the server)" + note,
             api.Endpoint,
             api.HttpStatus,
             api.Emsg,

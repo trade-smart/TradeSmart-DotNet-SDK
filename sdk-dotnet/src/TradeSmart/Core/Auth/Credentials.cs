@@ -22,7 +22,7 @@ internal sealed class Credentials
     private readonly TimeProvider _time;
     private readonly Secret? _appKey;
     private readonly Secret? _secretKey;
-    private readonly string? _missingTokenReason;
+    private readonly MissingToken? _missingToken;
     private volatile object? _token;
 
     /// <summary>Holds the credentials; the token is checked as when it is set.</summary>
@@ -32,7 +32,7 @@ internal sealed class Credentials
     /// <param name="secretKey">The Secret Key, or <see langword="null"/>.</param>
     /// <param name="config">The validated configuration (<c>CheckTokenExpiry</c>).</param>
     /// <param name="time">The clock of the expiry check.</param>
-    /// <param name="missingTokenReason">Why <c>FromEnv</c> found no token (never secret), or <see langword="null"/>.</param>
+    /// <param name="missingToken">Why <c>FromEnv</c> found no token (never secret), or <see langword="null"/>.</param>
     /// <exception cref="ConfigurationException">The client id is empty, or the token is not visible ASCII.</exception>
     public Credentials(
         string clientId,
@@ -41,7 +41,7 @@ internal sealed class Credentials
         Secret? secretKey,
         ClientConfig config,
         TimeProvider time,
-        string? missingTokenReason)
+        MissingToken? missingToken)
     {
         if (string.IsNullOrEmpty(clientId))
         {
@@ -53,7 +53,7 @@ internal sealed class Credentials
         _time = time;
         _appKey = appKey;
         _secretKey = secretKey;
-        _missingTokenReason = missingTokenReason;
+        _missingToken = missingToken;
         _token = token switch
         {
             null => null,
@@ -92,6 +92,9 @@ internal sealed class Credentials
     public string Bearer(string endpoint)
     {
         object? token = _token;
+        TradeSmartEnvironment environment = Environments.Effective(_config);
+        bool sandbox = environment == TradeSmartEnvironment.Sandbox;
+        string hint = Environments.LoginHint(environment);
         string? text = token switch
         {
             string value => value,
@@ -101,11 +104,13 @@ internal sealed class Credentials
         if (string.IsNullOrEmpty(text))
         {
             throw new AuthenticationException(
-                _missingTokenReason is not null
-                    ? "No access token set: " + _missingTokenReason + "; " + EnvResolver.LoginHint
-                        + " or call GenerateSession()"
-                    : "No access token set; call GenerateSession() or SetAccessToken(), or " + EnvResolver.LoginHint
-                        + " and build the client with FromEnv()",
+                _missingToken is { } missing
+                    ? "No access token set: " + missing.Problem + missing.Tail + " or call GenerateSession()" + missing.Note
+                    : "No access token set; call GenerateSession() or SetAccessToken(), or " + hint
+                        + " and build the client with FromEnv()"
+                        + (sandbox
+                            ? " and ClientConfig.Environment = TradeSmartEnvironment.Sandbox (or TRADESMART_ENVIRONMENT=sandbox)"
+                            : string.Empty),
                 endpoint,
                 null,
                 null,
@@ -117,7 +122,7 @@ internal sealed class Credentials
         {
             throw new AuthenticationException(
                 "Access token expired at " + TokenFile.FormatTimestamp(expiring.ExpiresAt)
-                    + " (tokens are valid until 06:00 IST); log in again, e.g. " + EnvResolver.LoginHint,
+                    + " (tokens are valid until 06:00 IST); log in again, e.g. " + hint,
                 endpoint,
                 null,
                 null,

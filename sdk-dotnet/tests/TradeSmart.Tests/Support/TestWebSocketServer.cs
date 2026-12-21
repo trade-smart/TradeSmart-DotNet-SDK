@@ -316,11 +316,11 @@ internal sealed class TestWebSocketServer : IAsyncDisposable
         /// <summary>Sends a ping.</summary>
         public void SendPing(byte[] payload) => Write(Ping, payload);
 
-        /// <summary>Starts the closing handshake from the server (status 1000); the TCP connection ends after the reply.</summary>
-        public void SendClose()
+        /// <summary>Starts the closing handshake from the server (status <paramref name="code"/>, <see langword="null"/> for none); the TCP connection ends after the reply.</summary>
+        public void SendClose(int? code = 1000)
         {
             _closeSent = true;
-            Write(Close, [0x03, 0xE8]);
+            Write(Close, code is { } c ? [(byte)(c >> 8), (byte)c] : []);
         }
 
         /// <summary>Drops the connection at once (a TCP reset, no closing handshake).</summary>

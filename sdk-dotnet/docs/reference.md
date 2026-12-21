@@ -8,7 +8,7 @@ by your IDE) has the details. The snippets use the usings of the
 
 | Namespace | What is in it |
 | --- | --- |
-| `TradeSmartOnline.Sdk` | `TradeSmart`, `TradeSmartOptions`, `ClientConfig`, `AccessToken`, `Secret`, `PriceInput`, `Prices`, `TimeInput`, `SdkVersion` |
+| `TradeSmartOnline.Sdk` | `TradeSmart`, `TradeSmartOptions`, `ClientConfig`, `TradeSmartEnvironment`, `AccessToken`, `Secret`, `PriceInput`, `Prices`, `TimeInput`, `SdkVersion` |
 | `TradeSmartOnline.Sdk.Params` | The parameters records (`PlaceOrderParams`, ...), `OcoLeg`, `RequestParams`, `Expect` |
 | `TradeSmartOnline.Sdk.Models` | The response records (`Order`, `Position`, `Quote`, ...), the stream messages, `SlicedOrderResult`, `ChainRow`, `OptionChainSnapshot` |
 | `TradeSmartOnline.Sdk.Enums` | The open enums (`Exchange`, `OrderType`, `Product`, `TransactionType`, `Validity`, `OrderStatus`, `GttAlertType`, `GttValidity`) and `Buildup` |
@@ -28,7 +28,9 @@ inside a `TradeSmartOnline.Sdk.*` namespace of its own writes `Greeks.Greeks` an
 
 `new TradeSmart(clientId, options)` or `TradeSmart.FromEnv(config)`. Thread-safe, `IDisposable` and
 `IAsyncDisposable`; after `Dispose()` every call throws `ConfigurationException` and sends nothing.
-`ToString()` shows the client id only. Properties: `ClientId`, `Config`, `AccessToken`.
+`ToString()` shows the client id and the environment only. Properties: `ClientId`, `Config`, `AccessToken`,
+`Environment` (`TradeSmartEnvironment.Production` or `Sandbox`; [The sandbox](sandbox.md)); the same property is on
+`TradeSmartStream`.
 
 Every method below except `LoginUrl()` and `SetAccessToken()` (no network, no `Async` form, no token)
 also exists as `<Name>Async(...)` returning a `Task` of the same type, and both forms take an optional
@@ -107,7 +109,9 @@ a list (`Expect.List`) of plain values, with JSON numbers as their exact text.
 | `AccessToken.Of(token, issuedAt)` | A token with its issue time; `ExpiresAt` is the next 06:00 IST; `IsExpired(TimeProvider)` |
 | `Secret` | A masked text: `ToString()` is `***`, `Reveal()` gives the value |
 | `ScripKey(exchange, token)`, `ScripKey.Parse("NSE|22")` | A stream instrument key |
-| `SdkVersion.Version` | `"2.2.0"` |
+| `SdkVersion.Version` | `"2.3.0"` |
+| `TradeSmartEnvironment` | `Production`, `Sandbox`. Set with `ClientConfig.Environment` (a `TradeSmartEnvironment?`; `null` is not set), read with `TradeSmart.Environment` and `TradeSmartStream.Environment` ([The sandbox](sandbox.md)) |
+| `ClientConfig.SandboxBaseUrl`, `SandboxWsUrl`, `SandboxAuthorizeUrl`, `SandboxScriptMasterBaseUrl` | The addresses a sandbox client uses ([The sandbox](sandbox.md)); never set them by hand |
 | `SlicedOrderData.NoteKey`, `SlicedOrderData.SlicedResultKey` | The `Exception.Data` keys (`"TradeSmart.Note"`, `"TradeSmart.SlicedResult"`) of a cancelled sliced order |
 
 ```csharp
@@ -161,7 +165,7 @@ and `InstrumentsDir` report and configure ([Testing your code](testing.md)).
 
 The .NET tool `TradeSmart.Tool` (command `tradesmart`): `dnx TradeSmart.Tool login`, `token-path` and
 `logout`, with `--token-file`, `--client-id`, `--app-key`, `--port`, `--listen-host`,
-`--no-browser`, `--no-save-keys` and `--forget-keys`. Exit codes `0`, `1` (failed or cancelled) and
+`--no-browser`, `--no-save-keys`, `--forget-keys` and `--sandbox`. Exit codes `0`, `1` (failed or cancelled) and
 `2` (usage or configuration) ([The login command](login.md)).
 
 ## Parameters records

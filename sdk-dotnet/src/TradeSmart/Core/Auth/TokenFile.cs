@@ -35,6 +35,9 @@ internal static partial class TokenFile
     private const string DirName = "tradesmart";
     private const string FileName = "token.json";
 
+    /// <summary>The default file name of the sandbox login (beside the production one).</summary>
+    public const string SandboxFileName = "sandbox-token.json";
+
     private const UnixFileMode FileMode600 = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode DirMode700 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
@@ -68,22 +71,27 @@ internal static partial class TokenFile
     // ---- location ---------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Where the token file lives. <c>TRADESMART_TOKEN_FILE</c> is stripped (blank counts as unset), a leading
-    /// <c>~</c> (alone, or followed by a separator) is the home folder, and a relative path is made absolute against
-    /// <see cref="IEnvironment.CurrentDirectory"/>; a symbolic link is not resolved (its own path is used). On
-    /// <see cref="Platform.Windows"/> a backslash is a separator on any host.
+    /// Where the token file of <paramref name="environment"/> lives. Its variable (<c>TRADESMART_TOKEN_FILE</c>, or
+    /// <c>TRADESMART_SANDBOX_TOKEN_FILE</c> for the sandbox; never the other's) is stripped (blank counts as unset), a
+    /// leading <c>~</c> (alone, or followed by a separator) is the home folder, and a relative path is made absolute
+    /// against <see cref="IEnvironment.CurrentDirectory"/>; a symbolic link is not resolved (its own path is used). On
+    /// <see cref="Platform.Windows"/> a backslash is a separator on any host. Without the variable the file is
+    /// <c>token.json</c>, or <c>sandbox-token.json</c> for the sandbox, in the per-user folder (the production default's
+    /// folder, whatever <c>TRADESMART_TOKEN_FILE</c> says).
     /// </summary>
     /// <param name="env">The environment.</param>
+    /// <param name="environment">Whose file.</param>
     /// <returns>The absolute path.</returns>
     /// <exception cref="ConfigurationException">
     /// The home folder is needed and unknown, or a variable holds a path the file system refuses (the message names
     /// the variable, never its value).
     /// </exception>
-    public static string ResolvePath(IEnvironment env)
+    public static string ResolvePath(IEnvironment env, TradeSmartEnvironment environment = TradeSmartEnvironment.Production)
     {
         ArgumentNullException.ThrowIfNull(env);
         Platform platform = env.Platform;
-        string? overrideText = ProcessEnvironment.Value(env.Get, EnvVar);
+        string variable = Environments.VariablesFor(environment).TokenFile;
+        string? overrideText = ProcessEnvironment.Value(env.Get, variable);
         try
         {
             if (overrideText is not null)
@@ -92,12 +100,12 @@ internal static partial class TokenFile
                 string path;
                 if (text == "~")
                 {
-                    path = Home(env);
+                    path = Home(env, variable);
                 }
                 else if (text.StartsWith("~/", StringComparison.Ordinal)
                     || text.StartsWith("~" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 {
-                    path = Path.Join(Home(env), text.AsSpan(2));
+                    path = Path.Join(Home(env, variable), text.AsSpan(2));
                 }
                 else
                 {
@@ -113,36 +121,61 @@ internal static partial class TokenFile
                 string? appData = ProcessEnvironment.Value(env.Get, "APPDATA");
                 folder = appData is not null
                     ? LocalSeparators(appData, platform)
-                    : Path.Join(Home(env), "AppData", "Roaming");
+                    : Path.Join(Home(env, variable), "AppData", "Roaming");
             }
             else
             {
-                folder = ProcessEnvironment.Value(env.Get, "XDG_CONFIG_HOME") ?? Path.Join(Home(env), ".config");
+                folder = ProcessEnvironment.Value(env.Get, "XDG_CONFIG_HOME") ?? Path.Join(Home(env, variable), ".config");
             }
 
-            return Path.GetFullPath(Path.Join(folder, DirName, FileName), env.CurrentDirectory);
+            return Path.GetFullPath(Path.Join(folder, DirName, FileNameOf(environment)), env.CurrentDirectory);
         }
         catch (ArgumentException)
         {
             // For example a NUL character; cmd.exe's `set VAR="C:\...\tok.json"` keeps the quotes as well.
             throw new ConfigurationException(
                 overrideText is not null
-                    ? EnvVar + " is not a valid path; set it to the token file's path without quotes"
+                    ? variable + " is not a valid path; set it to the token file's path without quotes"
                     : "the token file's folder (" + (platform == Platform.Windows ? "APPDATA" : "XDG_CONFIG_HOME")
-                        + " or the home folder) is not a valid path; fix it, or set " + EnvVar
+                        + " or the home folder) is not a valid path; fix it, or set " + variable
                         + " to the token file's full path");
         }
     }
 
+    /// <summary>
+    /// The per-user default token file of <paramref name="environment"/>, whatever the token-file variables say
+    /// (<c>token.json</c> or <c>sandbox-token.json</c> in the per-user folder), or <see langword="null"/> when that folder
+    /// cannot be resolved.
+    /// </summary>
+    /// <param name="env">The environment.</param>
+    /// <param name="environment">Whose file.</param>
+    /// <returns>The absolute path, or <see langword="null"/>.</returns>
+    public static string? DefaultPath(IEnvironment env, TradeSmartEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(env);
+        try
+        {
+            return ResolvePath(new WithoutOverride(env), environment);
+        }
+        catch (ConfigurationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The default file name of <paramref name="environment"/>.</summary>
+    private static string FileNameOf(TradeSmartEnvironment environment) =>
+        environment == TradeSmartEnvironment.Sandbox ? SandboxFileName : FileName;
+
     /// <summary>The home folder; a <see cref="ConfigurationException"/> naming its variable when it is unknown.</summary>
-    private static string Home(IEnvironment env)
+    private static string Home(IEnvironment env, string tokenFileVariable)
     {
         string home = Whitespace.Strip(env.HomeFolder);
         if (home.Length == 0)
         {
             string variable = env.Platform == Platform.Windows ? "USERPROFILE" : "HOME";
             throw new ConfigurationException(
-                "cannot find the home folder: " + variable + " is not set; set it, or set " + EnvVar
+                "cannot find the home folder: " + variable + " is not set; set it, or set " + tokenFileVariable
                 + " to the token file's path");
         }
 
@@ -164,7 +197,7 @@ internal static partial class TokenFile
     /// <param name="path">The token file.</param>
     /// <param name="timeProvider">This computer's clock.</param>
     /// <returns>The login, or <see langword="null"/> when there is no file.</returns>
-    /// <exception cref="ConfigurationException">The file exists but cannot be used (see <see cref="Read(string, TimeProvider, Platform)"/>).</exception>
+    /// <exception cref="ConfigurationException">The file exists but cannot be used (see <see cref="Read(string, TimeProvider, Platform, TradeSmartEnvironment)"/>).</exception>
     public static StoredLogin? Read(string path, TimeProvider timeProvider) =>
         Read(path, timeProvider, ProcessEnvironment.CurrentPlatform);
 
@@ -187,11 +220,19 @@ internal static partial class TokenFile
     /// <param name="path">The token file.</param>
     /// <param name="timeProvider">This computer's clock.</param>
     /// <param name="platform">Whose permission rules apply.</param>
+    /// <param name="environment">
+    /// The environment the caller is in: a file that holds the other one's login is refused (the file's <c>environment</c> field,
+    /// absent for production).
+    /// </param>
     /// <returns>The login, or <see langword="null"/> when there is no file.</returns>
     /// <exception cref="ConfigurationException">
     /// The file exists but cannot be used; the message names the file and the problem, never its contents.
     /// </exception>
-    public static StoredLogin? Read(string path, TimeProvider timeProvider, Platform platform)
+    public static StoredLogin? Read(
+        string path,
+        TimeProvider timeProvider,
+        Platform platform,
+        TradeSmartEnvironment environment = TradeSmartEnvironment.Production)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -214,6 +255,15 @@ internal static partial class TokenFile
         if (data is not OrderedMap map)
         {
             throw Refuse(path, "is not a JSON object");
+        }
+
+        TradeSmartEnvironment fileEnvironment = EnvironmentOf(map, path);
+        if (fileEnvironment != environment)
+        {
+            // It names the login command of the caller's environment: FromEnv adds no second login hint.
+            throw new OtherEnvironmentLoginException(
+                "the saved login at " + path + " is for " + Environments.Describe(fileEnvironment) + "; log in with: "
+                    + Environments.LoginCommand(environment));
         }
 
         DateTimeOffset issuedAt = Timestamp(map, "issued_at", path);
@@ -241,6 +291,79 @@ internal static partial class TokenFile
 
     private static ConfigurationException Refuse(string path, string problem) =>
         new("the saved login at " + path + " " + problem);
+
+    /// <summary>
+    /// The environment a parsed token file holds: no <c>environment</c> field is production; the value is stripped and
+    /// ASCII case folded; any other value (also a non-string) refuses the file.
+    /// </summary>
+    private static TradeSmartEnvironment EnvironmentOf(OrderedMap map, string path) =>
+        FieldEnvironment(map) ?? throw Refuse(path, "has an invalid 'environment'");
+
+    private static TradeSmartEnvironment? FieldEnvironment(OrderedMap map)
+    {
+        if (!map.TryGetValue("environment", out object? value))
+        {
+            return TradeSmartEnvironment.Production;
+        }
+
+        if (value is not string text)
+        {
+            return null;
+        }
+
+        string stripped = Whitespace.Strip(text);
+        return Environments.Parse(stripped.All(c => c < 0x80) ? stripped.ToLowerInvariant() : stripped);
+    }
+
+    /// <summary>
+    /// The environment the file at <paramref name="path"/> holds, or <see langword="null"/> when that cannot be told
+    /// (no file, not readable, not a JSON object, or a bad <c>environment</c> value): the save and logout refusals judge
+    /// only a file whose environment is known.
+    /// </summary>
+    /// <param name="path">The token file.</param>
+    /// <param name="platform">Whose permission rules apply.</param>
+    /// <returns>The environment, or <see langword="null"/>.</returns>
+    public static TradeSmartEnvironment? FileEnvironment(string path, Platform platform)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        try
+        {
+            // Judged whatever its permissions (a loose-mode file still names its environment): no mode check, but the
+            // same by-path refusal of a FIFO or device and the same size limit as any private read.
+            string? text = ReadPrivateText(path, platform, problem => Refuse(path, problem), checkMode: false);
+            return text is not null && JsonReader.Parse(text) is OrderedMap map ? FieldEnvironment(map) : null;
+        }
+        catch (Exception e) when (e is ConfigurationException or JsonParseException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Why a login must not be saved over <paramref name="path"/> in <paramref name="environment"/>, or <see langword="null"/>.</summary>
+    /// <param name="path">The token file.</param>
+    /// <param name="environment">The environment of the login about to be saved.</param>
+    /// <param name="platform">Whose permission rules apply.</param>
+    /// <param name="pathArg"><paramref name="path"/> as one command-line argument (the removal command the refusal names).</param>
+    /// <param name="variableSet">Whether <c>TRADESMART_ENVIRONMENT</c> is set (not blank).</param>
+    /// <returns>The refusal text, or <see langword="null"/> when saving is allowed.</returns>
+    public static string? RefuseSave(
+        string path, TradeSmartEnvironment environment, Platform platform, string pathArg, bool variableSet) =>
+        FileEnvironment(path, platform) is { } held && held != environment
+            ? Environments.SaveRefusal(path, held, pathArg, variableSet)
+            : null;
+
+    /// <summary>Why <paramref name="path"/> must not be removed by a logout in <paramref name="environment"/>, or <see langword="null"/>.</summary>
+    /// <param name="path">The token file.</param>
+    /// <param name="environment">The environment of the logout.</param>
+    /// <param name="platform">Whose permission rules apply.</param>
+    /// <param name="pathArg">As for <see cref="RefuseSave"/>.</param>
+    /// <param name="variableSet">As for <see cref="RefuseSave"/>.</param>
+    /// <returns>The refusal text, or <see langword="null"/> when removing is allowed.</returns>
+    public static string? RefuseLogout(
+        string path, TradeSmartEnvironment environment, Platform platform, string pathArg, bool variableSet) =>
+        FileEnvironment(path, platform) is { } held && held != environment
+            ? Environments.LogoutRefusal(path, held, pathArg, variableSet)
+            : null;
 
     /// <summary>The non-blank string <paramref name="key"/>, trimmed.</summary>
     private static string Field(OrderedMap map, string key, string path) =>
@@ -339,8 +462,13 @@ internal static partial class TokenFile
     /// Builds the exception for a problem (<c>"cannot be read"</c>, <c>"has unsafe permissions ..."</c>); the caller
     /// names the file in it, never its contents.
     /// </param>
+    /// <param name="checkMode">
+    /// Whether the Unix mode is checked: every read of a login or of saved keys; not the environment judge of the save
+    /// and logout refusals (contract §6.8), which judges a loose-mode file too.
+    /// </param>
     /// <returns>The text, or <see langword="null"/> when the file or its folder does not exist.</returns>
-    internal static string? ReadPrivateText(string path, Platform platform, Func<string, Exception> refuse)
+    internal static string? ReadPrivateText(
+        string path, Platform platform, Func<string, Exception> refuse, bool checkMode = true)
     {
         // Checked by path before the file is opened: opening a FIFO waits for a writer, and a device never ends. A
         // FIFO, a device or a socket has no length, so an empty entry is refused unopened, as is one over the limit. A
@@ -398,7 +526,7 @@ internal static partial class TokenFile
         byte[] bytes;
         using (stream)
         {
-            if (platform == Platform.Posix && !OperatingSystem.IsWindows())
+            if (checkMode && platform == Platform.Posix && !OperatingSystem.IsWindows())
             {
                 UnixFileMode mode;
                 try
@@ -478,14 +606,20 @@ internal static partial class TokenFile
     /// <param name="platform">Whose permission rules apply (Unix modes are set only on a Unix host).</param>
     /// <param name="afterTempWritten">A test seam called with the temp file's path before the move.</param>
     /// <param name="folderCheck">What to do about an existing folder open to group or others; <see langword="null"/>: nothing.</param>
+    /// <param name="environment">The environment of the login: the sandbox's file carries <c>"environment": "sandbox"</c> as its last field.</param>
     /// <exception cref="IOException">The folder or file cannot be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The folder or file cannot be written.</exception>
     public static void Write(
-        string path, StoredLogin login, Platform platform, Action<string>? afterTempWritten = null, FolderCheck? folderCheck = null)
+        string path,
+        StoredLogin login,
+        Platform platform,
+        Action<string>? afterTempWritten = null,
+        FolderCheck? folderCheck = null,
+        TradeSmartEnvironment environment = TradeSmartEnvironment.Production)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(login);
-        WritePrivate(path, Encoding.ASCII.GetBytes(Serialize(login)), platform, afterTempWritten, folderCheck: folderCheck);
+        WritePrivate(path, Encoding.ASCII.GetBytes(Serialize(login, environment)), platform, afterTempWritten, folderCheck: folderCheck);
     }
 
     /// <summary>
@@ -660,13 +794,18 @@ internal static partial class TokenFile
     }
 
     /// <summary>The file's JSON, ASCII only (other characters escaped as <c>\uXXXX</c>, as Python's <c>json.dumps</c>).</summary>
-    private static string Serialize(StoredLogin login)
+    private static string Serialize(StoredLogin login, TradeSmartEnvironment environment)
     {
         var json = new StringBuilder("{");
         Member(json, "client_id", login.ClientId).Append(", ");
         Member(json, "access_token", login.AccessToken.Reveal()).Append(", ");
         Member(json, "issued_at", FormatTimestamp(login.IssuedAt)).Append(", ");
         Member(json, "expires_at", FormatTimestamp(login.ExpiresAt));
+        if (environment == TradeSmartEnvironment.Sandbox)
+        {
+            Member(json.Append(", "), "environment", "sandbox");
+        }
+
         return json.Append('}').ToString();
     }
 
@@ -712,7 +851,10 @@ internal static partial class TokenFile
         return json.Append('"');
     }
 
-    /// <summary>The environment without <c>TRADESMART_TOKEN_FILE</c>: where the default token file lives.</summary>
+    /// <summary>
+    /// The environment without <c>TRADESMART_TOKEN_FILE</c> and <c>TRADESMART_SANDBOX_TOKEN_FILE</c>: where the default
+    /// token files live.
+    /// </summary>
     private sealed class WithoutOverride(IEnvironment inner) : IEnvironment
     {
         public string HomeFolder => inner.HomeFolder;
@@ -721,12 +863,14 @@ internal static partial class TokenFile
 
         public string CurrentDirectory => inner.CurrentDirectory;
 
-        public string? Get(string name) =>
-            string.Equals(
-                name,
-                EnvVar,
-                inner.Platform == Platform.Windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        public string? Get(string name)
+        {
+            StringComparison comparison =
+                inner.Platform == Platform.Windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return string.Equals(name, EnvVar, comparison)
+                || string.Equals(name, Environments.VariablesFor(TradeSmartEnvironment.Sandbox).TokenFile, comparison)
                 ? null
                 : inner.Get(name);
+        }
     }
 }

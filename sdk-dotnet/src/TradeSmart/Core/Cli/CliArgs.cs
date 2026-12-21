@@ -24,6 +24,7 @@ internal sealed class CliUsageException(string message) : Exception(message);
 /// <param name="ListenHost"><c>--listen-host</c>, an IPv4 literal (default <c>127.0.0.1</c>).</param>
 /// <param name="NoSaveKeys"><c>--no-save-keys</c>.</param>
 /// <param name="ForgetKeys"><c>--forget-keys</c>.</param>
+/// <param name="Sandbox"><c>--sandbox</c>: the TradeSmart sandbox (UAT) instead of production (contract §6.8).</param>
 internal sealed partial record CliArgs(
     string Command,
     string? TokenFile,
@@ -33,7 +34,8 @@ internal sealed partial record CliArgs(
     bool NoBrowser,
     string ListenHost,
     bool NoSaveKeys,
-    bool ForgetKeys)
+    bool ForgetKeys,
+    bool Sandbox)
 {
     /// <summary>The command of <c>-h</c> / <c>--help</c>.</summary>
     public const string Help = "help";
@@ -55,9 +57,9 @@ internal sealed partial record CliArgs(
 
     private static readonly Dictionary<string, string[]> Flags = new(StringComparer.Ordinal)
     {
-        ["login"] = ["--no-browser", "--no-save-keys"],
-        ["token-path"] = [],
-        ["logout"] = ["--forget-keys"],
+        ["login"] = ["--no-browser", "--no-save-keys", "--sandbox"],
+        ["token-path"] = ["--sandbox"],
+        ["logout"] = ["--forget-keys", "--sandbox"],
     };
 
     /// <summary>Parses a command line.</summary>
@@ -80,7 +82,7 @@ internal sealed partial record CliArgs(
 
         if (argv.Contains("-h", StringComparer.Ordinal) || argv.Contains("--help", StringComparer.Ordinal))
         {
-            return new CliArgs(Help, null, null, null, DefaultPort, false, Loopback, false, false);
+            return new CliArgs(Help, null, null, null, DefaultPort, false, Loopback, false, false, false);
         }
 
         string[] valued = Valued[command];
@@ -93,6 +95,7 @@ internal sealed partial record CliArgs(
         bool noBrowser = false;
         bool noSaveKeys = false;
         bool forgetKeys = false;
+        bool sandbox = false;
         for (int i = start; i < argv.Count; i++)
         {
             string arg = argv[i];
@@ -114,6 +117,9 @@ internal sealed partial record CliArgs(
                 {
                     case "--no-browser":
                         noBrowser = true;
+                        break;
+                    case "--sandbox":
+                        sandbox = true;
                         break;
                     case "--no-save-keys":
                         noSaveKeys = true;
@@ -182,7 +188,7 @@ internal sealed partial record CliArgs(
 
         int port = portText is null ? DefaultPort : ParsePort(portText);
         string listenHost = hostText is null ? Loopback : ParseIpv4(hostText);
-        return new CliArgs(command, tokenFile, clientId, appKey, port, noBrowser, listenHost, noSaveKeys, forgetKeys);
+        return new CliArgs(command, tokenFile, clientId, appKey, port, noBrowser, listenHost, noSaveKeys, forgetKeys, sandbox);
     }
 
     /// <summary>The values, with the App Key masked (<c>***</c> when given, <c>null</c> when not): keys never appear in output.</summary>
@@ -192,7 +198,7 @@ internal sealed partial record CliArgs(
         + (ClientId ?? "null") + ", AppKey = " + (AppKey is null ? "null" : "***") + ", Port = "
         + Port.ToString(CultureInfo.InvariantCulture) + ", NoBrowser = " + (NoBrowser ? "True" : "False")
         + ", ListenHost = " + ListenHost + ", NoSaveKeys = " + (NoSaveKeys ? "True" : "False") + ", ForgetKeys = "
-        + (ForgetKeys ? "True" : "False") + " }";
+        + (ForgetKeys ? "True" : "False") + ", Sandbox = " + (Sandbox ? "True" : "False") + " }";
 
     /// <summary>Whether an IPv4 literal accepted by <c>--listen-host</c> is a loopback address (<c>127.0.0.0/8</c>).</summary>
     /// <param name="ipv4">The literal.</param>
@@ -215,10 +221,16 @@ internal sealed partial record CliArgs(
         string.Empty,
         "All commands:",
         "  --token-file PATH   token file to use instead of TRADESMART_TOKEN_FILE or the per-user default",
+        "                      (TRADESMART_SANDBOX_TOKEN_FILE with --sandbox)",
+        "  --sandbox           use the TradeSmart sandbox (UAT), not your live account: its login page,",
+        "                      sandbox-token.json, sandbox-credentials.json and only the TRADESMART_SANDBOX_*",
+        "                      variables (also selected by TRADESMART_ENVIRONMENT=sandbox)",
         string.Empty,
         "login:",
-        "  --client-id ID      your TradeSmart client id (else TRADESMART_CLIENT_ID)",
-        "  --app-key KEY       your app's App Key; prefer TRADESMART_APP_KEY or the prompt",
+        "  --client-id ID      your TradeSmart client id (else TRADESMART_CLIENT_ID; with --sandbox",
+        "                      TRADESMART_SANDBOX_CLIENT_ID)",
+        "  --app-key KEY       your app's App Key; prefer TRADESMART_APP_KEY (with --sandbox",
+        "                      TRADESMART_SANDBOX_APP_KEY) or the prompt",
         "                      (command-line arguments are visible to other local users)",
         "  --port PORT         local port of the redirect URL http://" + Loopback + ":PORT/callback; must",
         "                      match the Redirect URL registered with TradeSmart (default "
@@ -236,7 +248,8 @@ internal sealed partial record CliArgs(
         "                      every client id when --client-id is not given",
         "  --client-id ID      with --forget-keys: forget only the keys of this client id",
         string.Empty,
-        "The secret key is read from TRADESMART_SECRET_KEY, the saved keys or a prompt without echo.",
+        "The secret key is read from TRADESMART_SECRET_KEY (TRADESMART_SANDBOX_SECRET_KEY with --sandbox), the",
+        "saved keys or a prompt without echo.",
         "Exit codes: 0 success, 1 login failed or cancelled, 2 usage or configuration error.");
 
     private static int ParsePort(string text)

@@ -19,7 +19,7 @@ namespace TradeSmartOnline.Sdk.Tests.Integration;
 public sealed class HandlerTransportTests
 {
     private const string Token = "Bearer synthetic-token-0001";
-    private const string SdkToken = "tradesmart-dotnet/2.2.0";
+    private const string SdkToken = "tradesmart-dotnet/2.3.0";
 
     /// <summary>Allowed early wake-up of a timer measured with a stopwatch.</summary>
     private static readonly TimeSpan Slack = TimeSpan.FromMilliseconds(50);

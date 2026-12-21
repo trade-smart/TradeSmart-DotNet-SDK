@@ -17,7 +17,8 @@ analytics, the login command and an offline broker for tests).
    shows an **App ID**; that is the **App Key** of this SDK.
 2. **Add the package**: `dotnet add package TradeSmart`.
 3. **Log in** once a day (the token is valid until 06:00 IST) with `dnx TradeSmart.Tool login`; the
-   Python, JavaScript and Java SDKs' login commands save the same login.
+   login command of every other TradeSmart SDK (Python, JavaScript, Java, Go, Rust) saves the same
+   login.
 4. **Call the API** with `TradeSmart.FromEnv()`: no keys in your code.
 5. **Place, check, modify and cancel** your first order.
 
@@ -38,6 +39,7 @@ Step by step, with copy-paste code: **[Your first order in 10 minutes](getting-s
 | [Option Greeks](greeks.md) | `OptionGreeks()` (IV, delta, gamma, theta, vega, rho) and the pure `OptionPricing` functions |
 | [Option analytics](analytics.md) | Live option chains with Greeks and buildup, chain snapshots, PCR, max pain, buildup |
 | [The login command](login.md) | `dnx TradeSmart.Tool login`, its options, the saved login and saved keys, Docker |
+| [The sandbox](sandbox.md) | TradeSmart's test environment: get access, log in with `--sandbox`, switch your code, go live, how it differs |
 | [Testing your code](testing.md) | The offline broker (a local TradeSmart for tests) and its drills, other seams, the SDK's own tests |
 | [Reference](reference.md) | Every method, helper, enum, model and exception in one page |
 | [Deviations](deviations.md) | Where the .NET SDK differs from the Python reference SDK, and why |
@@ -74,7 +76,8 @@ A console project's implicit usings (`<ImplicitUsings>enable</ImplicitUsings>`) 
 
 - [Examples](https://github.com/trade-smart/TradeSmart-DotNet-SDK/tree/main/sdk-dotnet/examples):
   runnable programs (login, read your account, place and cancel on a test account, a stream, a live
-  option chain, a sliced order, GTT, OCO, a UI pattern with `async` and events, Greeks, analytics) and
+  option chain, a sliced order, GTT, OCO, a UI pattern with `async` and events, Greeks, analytics, a
+  sandbox check) and
   an xUnit project that tests a strategy against the offline broker.
 - [Changelog](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/CHANGELOG.md).
 

@@ -557,7 +557,7 @@ public sealed class CliLoginTests
         Assert.Equal(1, io.Run());
         await api.StopAsync();
 
-        Assert.Equal(["Login failed: GenAcsTok failed: Invalid code"], io.ErrorLines);
+        Assert.Equal(["Login failed: GenAcsTok failed: Invalid code" + Note(api)], io.ErrorLines);
         Assert.Single(api.Requests);
         Assert.False(File.Exists(io.TokenFile));
     }
@@ -871,7 +871,7 @@ public sealed class CliLoginTests
 
         Assert.Equal(
             [
-                "Login failed: GenAcsTok failed: Invalid checksum",
+                "Login failed: GenAcsTok failed: Invalid checksum" + Note(api),
                 "The keys saved for SYNTH01 in " + io.KeysFile + " were used. If they are wrong or were changed on the"
                 + " API Dashboard, forget them with `" + Prog + " logout --forget-keys --client-id SYNTH01` and log in"
                 + " again.",
@@ -906,7 +906,7 @@ public sealed class CliLoginTests
         Assert.Equal(1, io.Run("--client-id", ClientId));
         await api.StopAsync();
 
-        Assert.Equal(["Login failed: GenAcsTok failed: Invalid checksum"], io.ErrorLines);
+        Assert.Equal(["Login failed: GenAcsTok failed: Invalid checksum" + Note(api)], io.ErrorLines);
         Assert.False(File.Exists(io.KeysFile));
     }
 
@@ -1480,6 +1480,10 @@ public sealed class CliLoginTests
 
     // ---- helpers ------------------------------------------------------------------------------------------
 
+    /// <summary>The environment note a refusal from <paramref name="api"/> ends with (contract §4.2).</summary>
+    private static string Note(LoopbackHttpServer api) =>
+        " (this client: production, " + api.BaseUri.Host + ":" + api.BaseUri.Port.ToString(CultureInfo.InvariantCulture) + ")";
+
     private static LoopbackHttpServer Api(string body) =>
         new(_ => ServerAction.Respond, responder: _ => RawHttp.Response(200, "OK", body, "application/json"));
 
@@ -1598,9 +1602,10 @@ internal sealed class ScriptedCliIo : CliIo, IDisposable
     private readonly Queue<Func<string?>> _answers = new();
     private readonly LoopbackHttpServer? _api;
 
-    public ScriptedCliIo(IReadOnlyDictionary<string, string?>? variables = null, LoopbackHttpServer? api = null)
+    public ScriptedCliIo(
+        IReadOnlyDictionary<string, string?>? variables = null, LoopbackHttpServer? api = null, Platform? platform = null)
     {
-        Env = TestEnvironment.Create(variables);
+        Env = TestEnvironment.Create(variables, platform);
         _api = api;
     }
 
@@ -1629,6 +1634,16 @@ internal sealed class ScriptedCliIo : CliIo, IDisposable
 
     /// <summary>The saved keys beside <see cref="TokenFile"/>.</summary>
     public string KeysFile => Path.Join(Path.GetDirectoryName(TokenFile), "credentials.json");
+
+    /// <summary>The default sandbox token file: beside the production default file, whatever <c>TRADESMART_TOKEN_FILE</c> says.</summary>
+    public string SandboxTokenFile =>
+        global::TradeSmartOnline.Sdk.Core.Auth.TokenFile.ResolvePath(Env, TradeSmartEnvironment.Sandbox);
+
+    /// <summary>The saved sandbox keys beside <see cref="SandboxTokenFile"/>.</summary>
+    public string SandboxKeysFile => Path.Join(Path.GetDirectoryName(SandboxTokenFile), "sandbox-credentials.json");
+
+    /// <summary>The environment of the configuration of the last client the command built.</summary>
+    public TradeSmartEnvironment? LastClientEnvironment { get; private set; }
 
     public string OutText => _out.ToString();
 
@@ -1722,8 +1737,11 @@ internal sealed class ScriptedCliIo : CliIo, IDisposable
             BaseUrl = LoopbackGuard.CheckedUri(baseUrl).AbsoluteUri,
             ConnectTimeout = 5,
             ReadTimeout = 10,
+            Environment = options.Config?.Environment,
         };
-        return new TradeSmart(clientId, options with { Config = config }, null, Env, Clock, new AdvancingSleeper(Clock));
+        TradeSmart client = new(clientId, options with { Config = config }, null, Env, Clock, new AdvancingSleeper(Clock));
+        LastClientEnvironment = client.Environment;
+        return client;
     }
 
     public void Dispose()

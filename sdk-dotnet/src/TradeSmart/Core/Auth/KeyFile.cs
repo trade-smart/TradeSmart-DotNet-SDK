@@ -30,17 +30,27 @@ internal static class KeyFile
     /// <summary>The file name, beside the token file.</summary>
     public const string FileName = "credentials.json";
 
+    /// <summary>The sandbox's file name, beside its token file.</summary>
+    public const string SandboxFileName = "sandbox-credentials.json";
+
     private const string AppKeyField = "app_key";
     private const string SecretKeyField = "secret_key";
     private static readonly string[] Fields = [AppKeyField, SecretKeyField];
 
-    /// <summary>The saved-keys file in the folder of <paramref name="tokenFile"/>.</summary>
+    /// <summary>The saved-keys file name of <paramref name="environment"/>.</summary>
+    /// <param name="environment">The environment.</param>
+    /// <returns><see cref="FileName"/> or <see cref="SandboxFileName"/>.</returns>
+    public static string FileNameOf(TradeSmartEnvironment environment) =>
+        environment == TradeSmartEnvironment.Sandbox ? SandboxFileName : FileName;
+
+    /// <summary>The saved-keys file of <paramref name="environment"/> in the folder of <paramref name="tokenFile"/>.</summary>
     /// <param name="tokenFile">The token file in use.</param>
-    /// <returns><see cref="FileName"/> beside it.</returns>
-    public static string PathFor(string tokenFile)
+    /// <param name="environment">The environment (production by default).</param>
+    /// <returns>The environment's file name beside it.</returns>
+    public static string PathFor(string tokenFile, TradeSmartEnvironment environment = TradeSmartEnvironment.Production)
     {
         ArgumentNullException.ThrowIfNull(tokenFile);
-        return Path.Join(Path.GetDirectoryName(tokenFile) ?? tokenFile, FileName);
+        return Path.Join(Path.GetDirectoryName(tokenFile) ?? tokenFile, FileNameOf(environment));
     }
 
     /// <summary>The keys saved for <paramref name="clientId"/> (case ignored), with this host's platform rules.</summary>

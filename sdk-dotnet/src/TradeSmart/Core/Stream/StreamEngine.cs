@@ -479,7 +479,12 @@ internal sealed partial class StreamEngine : IAsyncDisposable, Connection.IEvent
         if (!Protocol.AckAccepted(ack.Status))
         {
             throw new AuthenticationException(
-                "WebSocket authentication rejected (s=" + ack.Status + ")", "WebSocket", null, null, null, ack.Raw);
+                "WebSocket authentication rejected (s=" + ack.Status + ")" + Environments.AuthNote(_config, stream: true),
+                "WebSocket",
+                null,
+                null,
+                null,
+                ack.Raw);
         }
     }
 
@@ -634,6 +639,12 @@ internal sealed partial class StreamEngine : IAsyncDisposable, Connection.IEvent
 
     // --- liveness and reconnect (§9.5)
 
+    /// <summary>The log line of a normal close (1000) by the server: what it does to an older stream of a login.</summary>
+    private const string ClosedByServer =
+        "WebSocket connection closed by the server (code 1000); reconnecting. "
+        + "If this repeats, another stream is probably using this login: "
+        + "TradeSmart keeps only the newest stream connection of a login";
+
     /// <summary>The current socket was lost (closed, failed, or silent for 2 × heartbeat): reconnect.</summary>
     private void HandleLoss(Connection link, bool silent)
     {
@@ -650,7 +661,7 @@ internal sealed partial class StreamEngine : IAsyncDisposable, Connection.IEvent
                 silent
                     ? "No WebSocket message for "
                       + (2 * _config.HeartbeatInterval).ToString("0.0", CultureInfo.InvariantCulture) + "s; reconnecting"
-                    : "WebSocket connection lost; reconnecting");
+                    : link.ClosedNormally ? ClosedByServer : "WebSocket connection lost; reconnecting");
 
             // Only a connection that held for 2 × heartbeat (a healthy one, however it ended) refills the budget.
             if (_time.GetElapsedTime(_connectedAt) >= _heartbeat.Silence)
@@ -795,7 +806,8 @@ internal sealed partial class StreamEngine : IAsyncDisposable, Connection.IEvent
         {
             throw new AuthenticationException(
                 "Access token expired at " + TokenFile.FormatTimestamp(held.ExpiresAt)
-                    + " (tokens are valid until 06:00 IST); log in again, e.g. " + EnvResolver.LoginHint,
+                    + " (tokens are valid until 06:00 IST); log in again, e.g. "
+                    + Environments.LoginHint(Environments.Effective(_config)),
                 "",
                 null,
                 null,

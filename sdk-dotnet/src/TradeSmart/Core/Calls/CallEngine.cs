@@ -52,6 +52,7 @@ internal sealed class CallEngine : IDisposable
     private readonly SdkLog _log;
     private readonly OutcomeLog _outcomes;
     private readonly string _baseUrl;
+    private readonly string _authNote;
     private readonly bool _logPayloads;
     private int _closed;
 
@@ -86,6 +87,7 @@ internal sealed class CallEngine : IDisposable
         _policy = policy ?? new RetryPolicy(config);
         _outcomes = new OutcomeLog(log);
         _baseUrl = config.BaseUrl;
+        _authNote = Environments.AuthNote(config, stream: false);
         _logPayloads = config.LogPayloads;
         Limiter = new RateLimiter(config, time, sleeper, log);
     }
@@ -299,7 +301,16 @@ internal sealed class CallEngine : IDisposable
             spec.Endpoint, response.Status, body, spec.StateChanging, spec.Expect, spec.AllowEmpty, retryAfter);
         if (classified is Classified.Failed failed)
         {
-            throw failed.Error;
+            // An authentication refusal the server sent names this client's environment and host (contract §4.2).
+            throw failed.Error is AuthenticationException refused
+                ? new AuthenticationException(
+                    refused.Message + _authNote,
+                    refused.Endpoint,
+                    refused.HttpStatus,
+                    refused.Emsg,
+                    refused.RequestTime,
+                    refused.Raw)
+                : failed.Error;
         }
 
         try

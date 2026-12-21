@@ -70,7 +70,7 @@ public sealed partial class DocsCompileTests
         string[] expected =
         [
             "README.md", "analytics.md", "architecture.md", "configuration.md", "deviations.md", "errors.md",
-            "getting-started.md", "greeks.md", "instruments.md", "logging.md", "login.md", "orders.md", "reference.md",
+            "getting-started.md", "greeks.md", "instruments.md", "logging.md", "login.md", "orders.md", "reference.md", "sandbox.md",
             "streaming.md", "testing.md", "threads-and-cancellation.md",
         ];
         Assert.Equal(expected, GuidePages().Select(Path.GetFileName).Order(StringComparer.Ordinal));
@@ -209,6 +209,7 @@ public sealed partial class DocsCompileTests
     [InlineData("docs/analytics.md", 5)]
     [InlineData("docs/login.md", 1)]
     [InlineData("docs/testing.md", 6)]
+    [InlineData("docs/sandbox.md", 1)]
     public void EachNewFeaturePageHasCompiledBlocks(string page, int atLeast)
     {
         int compiled = Blocks().Count(b => b.Page == page && !b.Skipped);
@@ -239,6 +240,11 @@ public sealed partial class DocsCompileTests
             Assert.True(text.Contains("\"--place\"", StringComparison.Ordinal), name + ": not a dry run without --place");
             Assert.False(text.Contains("OrderType.MARKET", StringComparison.Ordinal), name + ": sends a MARKET order");
             Assert.True(text.Contains("Tag =", StringComparison.Ordinal), name + ": the order carries no tag");
+            Assert.True(text.Contains("TRADESMART_ENVIRONMENT=sandbox", StringComparison.Ordinal), name + ": no word on the sandbox");
+            Assert.True(text.Contains("docs/sandbox.md", StringComparison.Ordinal), name + ": does not link the sandbox guide");
+            int shown = text.IndexOf("Environment: {client.Environment}", StringComparison.Ordinal);
+            Assert.True(shown >= 0, name + ": does not print the environment");
+            Assert.True(shown < text.IndexOf("client.Place", StringComparison.Ordinal), name + ": prints the environment after placing");
         }
 
         Assert.True(found >= 4, "order examples: " + found);

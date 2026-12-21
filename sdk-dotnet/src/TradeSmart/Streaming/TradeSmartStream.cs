@@ -59,6 +59,7 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
     private readonly ClientConfig _config;
     private readonly SdkLog _log;
     private readonly string _clientId;
+    private readonly StreamCredentials _credentials;
     private readonly Backlog<Control> _backlog;
     private readonly Dispatcher<Control> _dispatcher;
     private readonly MessageChannel _channel;
@@ -143,9 +144,11 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(config);
-        _config = config.Validate();
+        _config = Environments.Resolve(config.Validate(), null);
+        _credentials = credentials;
         _clientId = credentials.ClientId;
         _log = seams?.Log ?? new SdkLog(_config.LoggerFactory);
+        Environments.Announce(_config, _log);
         _backlog = new Backlog<Control>(_config.StreamBacklogLimit, _log);
         _channel = new MessageChannel(_config.StreamBacklogLimit, _log);
         _dispatcher = new Dispatcher<Control>(_backlog, Claim, Handle, Finished, _log);
@@ -214,6 +217,19 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
     /// <summary>The current state (contract §9.6).</summary>
     public StreamState State => _engine.State;
 
+    /// <summary>
+    /// The environment this stream talks to (contract §6.8): <see cref="TradeSmartEnvironment.Production"/> unless its
+    /// configuration (or, for <see cref="FromEnv(TradeSmartStreamOptions?)"/>, <c>TRADESMART_ENVIRONMENT</c>) chose the
+    /// sandbox; a stream from <see cref="FromClient"/> has its client's.
+    /// </summary>
+    public TradeSmartEnvironment Environment => Environments.Effective(_config);
+
+    /// <summary>The resolved configuration the stream uses (tests).</summary>
+    internal ClientConfig Config => _config;
+
+    /// <summary>The client id and token the stream sends in its connect frame (tests).</summary>
+    internal StreamCredentials Credentials => _credentials;
+
     /// <summary>Successful reconnects so far (0 until the first one).</summary>
     public int ReconnectCount => _engine.ReconnectCount;
 
@@ -253,13 +269,21 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(environment);
         ArgumentNullException.ThrowIfNull(time);
-        ClientConfig config = (options?.Config ?? ClientConfig.Default).Validate();
-        ResolvedCredentials found = EnvResolver.Resolve(environment, time, EnvResolver.Kind.Stream, config.CheckTokenExpiry);
+        ClientConfig given = (options?.Config ?? ClientConfig.Default).Validate();
+        ClientConfig config = Environments.Resolve(given, environment);
+        ResolvedCredentials found = EnvResolver.Resolve(
+            environment,
+            time,
+            EnvResolver.Kind.Stream,
+            config.CheckTokenExpiry,
+            Environments.Effective(config),
+            Environments.SourceOf(given, environment));
         StreamCredentials credentials = found switch
         {
             { SavedToken: { } saved } => StreamCredentials.Of(found.ClientId, saved),
             { EnvToken: { } text } => StreamCredentials.Of(found.ClientId, text.Reveal()),
-            _ => throw new ConfigurationException("No access token for the stream; " + EnvResolver.LoginHint),
+            _ => throw new ConfigurationException(
+                "No access token for the stream; " + Environments.LoginHint(Environments.Effective(config))),
         };
         return new TradeSmartStream(credentials, config, null);
     }
@@ -272,6 +296,7 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
     /// <param name="options">The configuration; <see langword="null"/> for the client's.</param>
     /// <returns>The stream (not connected).</returns>
     /// <exception cref="AuthenticationException">The client has no token, or its <see cref="Sdk.AccessToken"/> has expired (under <c>CheckTokenExpiry</c>); nothing is connected.</exception>
+    /// <exception cref="ConfigurationException">The passed configuration names the other environment than the client's.</exception>
     public static TradeSmartStream FromClient(TradeSmart client, TradeSmartStreamOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -280,7 +305,26 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
         StreamCredentials credentials = held.AccessToken is { } typed
             ? StreamCredentials.Of(held.ClientId, typed)
             : StreamCredentials.Of(held.ClientId, token);
-        return new TradeSmartStream(credentials, options?.Config ?? client.Config, null);
+        ClientConfig config = options?.Config is { } passed ? ForClient(client, passed.Validate()) : client.Config;
+        return new TradeSmartStream(credentials, config, null);
+    }
+
+    /// <summary>
+    /// A configuration passed with a client: it takes the client's environment when it names none; one that names the
+    /// other environment is refused (a stream is always in its client's environment).
+    /// </summary>
+    private static ClientConfig ForClient(TradeSmart client, ClientConfig passed)
+    {
+        TradeSmartEnvironment environment = client.Environment;
+        if (passed.Environment is { } named && named != environment)
+        {
+            throw new ConfigurationException(
+                "the config's environment '" + Environments.Wire(named) + "' differs from the client's '"
+                + Environments.Wire(environment)
+                + "'; leave Environment unset in the stream's config (or pass no config) and the stream takes the client's");
+        }
+
+        return passed with { Environment = environment };
     }
 
     // --- state
@@ -300,9 +344,11 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
     /// <exception cref="RequestValidationException">The key is the <see langword="default"/> one.</exception>
     public IReadOnlyDictionary<string, string>? Snapshot(ScripKey key) => _engine.Snapshot(key);
 
-    /// <summary>Only the client id and the state; never the token.</summary>
-    /// <returns><c>TradeSmartStream(client_id=..., state=...)</c>.</returns>
-    public override string ToString() => "TradeSmartStream(client_id=" + _clientId + ", state=" + State.Value() + ")";
+    /// <summary>Only the client id, the environment and the state; never the token.</summary>
+    /// <returns><c>TradeSmartStream(client_id=..., environment=..., state=...)</c>.</returns>
+    public override string ToString() =>
+        "TradeSmartStream(client_id=" + _clientId + ", environment=" + Environments.Wire(Environment) + ", state="
+        + State.Value() + ")";
 
     // --- lifecycle
 
@@ -707,7 +753,7 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
             return; // waiting for ourselves would deadlock: the close completes on its own
         }
 
-        long start = Environment.TickCount64;
+        long start = System.Environment.TickCount64;
         if (!_engineEnded.Wait(timeout))
         {
             _log.Write(LogCategory.Stream, LogLevel.Warning, "stream thread did not stop within " + OneDecimal(timeout) + "s");
@@ -716,7 +762,7 @@ public sealed partial class TradeSmartStream : IDisposable, IAsyncDisposable
 
         TimeSpan left = timeout == Timeout.InfiniteTimeSpan
             ? timeout
-            : TimeSpan.FromMilliseconds(Math.Max(0, timeout.TotalMilliseconds - (Environment.TickCount64 - start)));
+            : TimeSpan.FromMilliseconds(Math.Max(0, timeout.TotalMilliseconds - (System.Environment.TickCount64 - start)));
         if (!_deliveryDone.Wait(left))
         {
             _log.Write(

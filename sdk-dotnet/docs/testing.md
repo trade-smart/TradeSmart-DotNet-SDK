@@ -236,6 +236,9 @@ give the stream a longer heartbeat as above: the broker replaces only the 30 s d
 | `broker.RefuseStreamLogin()` | The next stream login is refused (`AuthenticationException`) |
 | `broker.SilenceStream()` / `broker.ResumeStream()` | Stops / restarts answering heartbeats; the stream notices the silence after twice its heartbeat interval (about 1 s) and reconnects |
 
+**One stream per login is not enforced.** The broker keeps every stream open, where TradeSmart closes
+the older stream of a login ([Streaming](streaming.md)). Use one stream in your code, even if two work in a test.
+
 ### Disposing the broker
 
 - `Dispose()` stops every stream the broker built with `Stream()` (waiting up to 5 seconds in all),
@@ -362,7 +365,11 @@ id.
 `TradeSmart.FromEnv()` reads `TRADESMART_*` variables and the saved login in your profile. A test
 that calls it can pick up your real login: set `TRADESMART_TOKEN_FILE` to a file in a temporary
 folder, and `TRADESMART_CLIENT_ID` and `TRADESMART_ACCESS_TOKEN` to synthetic values, in the test
-process only. Better, construct the client yourself with `new TradeSmart(clientId, options)`, or use
+process only. Also clear `TRADESMART_ENVIRONMENT` there (an empty value counts as unset):
+when it is `sandbox` in your shell, `FromEnv()` builds a sandbox client that ignores every `TRADESMART_*`
+value above and reads your real `sandbox-token.json`. Do not pin
+`Environment = TradeSmartEnvironment.Production` in the test's config for this: with the variable set to
+`sandbox` that is refused as a conflict. Better, construct the client yourself with `new TradeSmart(clientId, options)`, or use
 the offline broker's `Client()`.
 
 ## Never place real orders in automated tests
@@ -373,11 +380,13 @@ behind their own opt-in, with LIMIT prices far from the market, and never on a f
 
 ## Offline broker or sandbox
 
-The offline broker runs inside your test, answers at once and fails on demand, so it suits fast
-tests and failure drills that a real server cannot produce on cue. Its replies are the SDK's
-understanding of the API, not TradeSmart's systems. If TradeSmart gives you access to a test
-environment, point `ClientConfig`'s URLs at it to confirm end to end, and keep the offline broker for
-fast tests and drills.
+The offline broker and TradeSmart's sandbox answer different questions: the broker is a local server
+inside your test (no account, keys or network; fills and failures on demand), the sandbox is TradeSmart's
+own test environment (an end-to-end check against its real systems; fills only against an opposite
+order). Keep both: the broker for fast tests and failure drills, the sandbox for a final run. See
+[The sandbox](sandbox.md#sandbox-or-offline-broker). A test that builds a client with `FromEnv()` should
+also point `TRADESMART_SANDBOX_TOKEN_FILE` at an empty temporary folder (and leave `TRADESMART_ENVIRONMENT`
+unset), or build the client explicitly.
 
 ## The SDK's own tests
 

@@ -125,6 +125,19 @@ Console.WriteLine(latest?.GetValueOrDefault("lp") ?? "not seen yet");
 Console.WriteLine($"{stream.State} reconnects={stream.ReconnectCount} heartbeats={stream.HeartbeatAcks}");
 ```
 
+**Use one stream per login.** TradeSmart keeps only the newest stream connection of a login: when a
+second one opens, in the same program or in another, the server closes the first. Both streams then
+reconnect and close each other again and again, and each misses updates meanwhile. Run one stream and
+share its data. The 1,000 subscriptions are therefore in practice the limit of the whole login. The
+sign is this Warning of the category `tradesmart.stream`, repeated:
+
+```text
+WebSocket connection closed by the server (code 1000); reconnecting. If this repeats, another stream is probably using this login: TradeSmart keeps only the newest stream connection of a login
+```
+
+No log line appears until you set up logging ([Logging](logging.md)); without it, the sign is a reconnect
+count (`ReconnectCount`) that keeps rising.
+
 ## Live option chains
 
 `stream.OptionChain(exchange, symbol, parameters)` watches one option series on the stream's own
@@ -157,8 +170,8 @@ await chain.RecenterAsync(25300);
 ```
 
 - **Series.** `exchange` is one with options in the script master (`NFO`, `BFO`, `MCX`, `CDS`,
-  `BCD`); `symbol` is the script master's `Symbol` as filed (`NIFTY`, `BANKNIFTY`; on BFO the SENSEX
-  options are `BSXOPT`), compared trimmed and ignoring case. `Expiry` is a `DateOnly`; `null` (the
+  `BCD`); `symbol` is the script master's `Symbol` as filed (`NIFTY`, `BANKNIFTY`; on BFO the common
+  name, `SENSEX`, or the code in the file, `BSXOPT`), compared trimmed and ignoring case. `Expiry` is a `DateOnly`; `null` (the
   default) takes the nearest expiry not yet past its close (in IST: NFO and BFO 15:30, CDS and BCD
   12:30, MCX 23:30). `Underlying` is one key, held for the chain's whole life.
 - **Checks.** An exchange without options, a blank symbol, a `Count` outside 1 to 50,

@@ -18,7 +18,7 @@ namespace TradeSmartOnline.Sdk.Core.Calls;
 /// <description><c>OrderRateLimitPerSecond</c> / 1 s and <c>OrderRateLimitPerMinute</c> / 60 s</description></item>
 /// <item><term><c>quotes</c> (<c>GetQuotes</c>, <c>GetQuotesMultiple</c>)</term>
 /// <description>100 / 1 s and 1000 / 60 s</description></item>
-/// <item><term><c>tpseries</c> (<c>TPSeries</c>)</term><description>100 / 1 s and 1000 / 60 s</description></item>
+/// <item><term><c>tpseries</c> (<c>TPSeries</c>)</term><description>100 / 1 s and 500 / 60 s</description></item>
 /// <item><term><c>option_chain</c> (<c>GetOptionChain</c>)</term>
 /// <description>5 / 1 s and 60 / 60 s (fixed, not a setting)</description></item>
 /// </list>
@@ -77,7 +77,7 @@ internal sealed class RateLimiter
             [RequestNames.QuotesGroup] = new(
                 RequestNames.QuotesGroup, capped: false, new Window(100, second, "second"), new Window(1000, minute, "minute")),
             [RequestNames.TpSeriesGroup] = new(
-                RequestNames.TpSeriesGroup, capped: false, new Window(100, second, "second"), new Window(1000, minute, "minute")),
+                RequestNames.TpSeriesGroup, capped: false, new Window(100, second, "second"), new Window(500, minute, "minute")),
             [RequestNames.OptionChainGroup] = new(
                 RequestNames.OptionChainGroup, capped: false, new Window(5, second, "second"), new Window(60, minute, "minute")),
         }.ToFrozenDictionary(StringComparer.Ordinal);

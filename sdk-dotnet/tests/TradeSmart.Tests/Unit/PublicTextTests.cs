@@ -54,6 +54,34 @@ public sealed class PublicTextTests
 
     private static readonly Regex PrivateHost = new("kam" + "bala" + "-u" + "at", RegexOptions.IgnoreCase);
 
+    /// <summary>
+    /// The one exception (the sandbox switch): the three exact addresses of <see cref="ClientConfig.SandboxBaseUrl"/>,
+    /// <see cref="ClientConfig.SandboxWsUrl"/> and <see cref="ClientConfig.SandboxAuthorizeUrl"/>, ASCII letter case ignored,
+    /// with no letter, digit, <c>+</c>, <c>.</c> or <c>-</c> before the scheme. Like the public export's check, a line is
+    /// clean of the host when every match lies inside one of them and each is followed by at most one <c>/</c> and an
+    /// allowed ending (<see cref="EndsTheUrl"/>); anything else (another path, a bare host, the host beside an allowed URL)
+    /// stays refused. The host is never written here: it is read from the constants.
+    /// </summary>
+    private static readonly Regex SandboxUrl = new(
+        @"(?<![A-Za-z0-9+.\-])(?:"
+        + string.Join(
+            "|",
+            new[] { ClientConfig.SandboxBaseUrl, ClientConfig.SandboxWsUrl, ClientConfig.SandboxAuthorizeUrl }
+                .Select(url => AsciiCaseless(Regex.Escape(url.EndsWith('/') ? url[..^1] : url))))
+        + ")/?",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Each ASCII letter of <paramref name="pattern"/> as a class of its two cases: <see cref="RegexOptions.IgnoreCase"/>
+    /// folds beyond ASCII (U+212A, the Kelvin sign, matches <c>k</c>), so a look-alike would pass as a sandbox address.
+    /// </summary>
+    private static string AsciiCaseless(string pattern) => string.Concat(
+        pattern.Select(c => char.IsAsciiLetter(c)
+            ? "[" + char.ToLowerInvariant(c) + char.ToUpperInvariant(c) + "]"
+            : c.ToString()));
+
+    private const string UrlMarks = ".,;:!)]'";
+
     /// <summary>An internal review-ruling id, which the public export refuses.</summary>
     private static readonly Regex ProcessId = new(@"\bru" + @"lings?\s+[A-Z]\d+\b", RegexOptions.IgnoreCase);
 
@@ -289,6 +317,98 @@ public sealed class PublicTextTests
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="tail"/> (the text after a sandbox URL and its optional <c>/</c>) is an allowed ending: any
+    /// run of marks (<c>. , ; : ! ) ] '</c>, <c>"</c> and <c>\"</c>) followed by a stop (the end of the text, ASCII white
+    /// space, a backtick, <c>&lt;</c> or <c>&gt;</c>).
+    /// </summary>
+    private static bool EndsTheUrl(string tail)
+    {
+        int i = 0;
+        while (i < tail.Length)
+        {
+            char c = tail[i];
+            if (UrlMarks.Contains(c, StringComparison.Ordinal) || c == '"')
+            {
+                i++;
+            }
+            else if (c == '\\' && i + 1 < tail.Length && tail[i + 1] == '"')
+            {
+                i += 2;
+            }
+            else
+            {
+                return " \t\r\n\f\v`<>".Contains(c, StringComparison.Ordinal);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="text"/> names the private host anywhere but inside one of the sandbox URLs.</summary>
+    private static bool NamesPrivateHost(string text)
+    {
+        var rest = new StringBuilder();
+        int last = 0;
+        for (Match match = SandboxUrl.Match(text); match.Success; match = match.NextMatch())
+        {
+            int end = match.Index + match.Length;
+            if (EndsTheUrl(text[end..]))
+            {
+                rest.Append(text, last, match.Index - last).Append(' ');
+                last = end;
+            }
+        }
+
+        rest.Append(text, last, text.Length - last);
+        return PrivateHost.IsMatch(rest.ToString());
+    }
+
+    /// <summary>The three sandbox addresses are the only allowed use of the private host (the switch).</summary>
+    [Fact]
+    public void TheSandboxAddressesAreTheOnlyAllowedUseOfThePrivateHost()
+    {
+        string baseUrl = ClientConfig.SandboxBaseUrl;
+        string ws = ClientConfig.SandboxWsUrl;
+        string authorize = ClientConfig.SandboxAuthorizeUrl;
+        string host = new Uri(baseUrl).Host;
+        string wsPlain = ws[..^1];
+        string[] allowed =
+        [
+            baseUrl, baseUrl + "/", ws, wsPlain, authorize, baseUrl.ToUpperInvariant(), "see " + baseUrl + " now",
+            baseUrl + "\t", "`" + baseUrl + "`", "<" + baseUrl + ">", baseUrl + ":", baseUrl + ".", baseUrl + ").",
+            baseUrl + ",", baseUrl + ";", baseUrl + "!", "[" + baseUrl + "]", "\"" + baseUrl + "\"", "'" + baseUrl + "'",
+            "'" + baseUrl + "';", "\\\"" + baseUrl + "\\\";", "(\"" + baseUrl + "\")", "'" + baseUrl + "'\"",
+            "    public const string X = \"" + baseUrl + "\";", baseUrl + " and " + ws, baseUrl + "\r", baseUrl + ".\f",
+            baseUrl + "\v and more",
+        ];
+        foreach (string line in allowed)
+        {
+            Assert.False(NamesPrivateHost(line), line);
+        }
+
+        string[] refused =
+        [
+            host, "see " + host, "https://" + host + "/", "https://" + host + "/NorenWClientAPIV2/PlaceOrder",
+            baseUrl + "/PlaceOrder", baseUrl + "Other", baseUrl + "//", baseUrl + "?x=1", baseUrl + "#f", baseUrl + "@x",
+            ws + "extra", ws + "*", authorize + "'x", "http://" + host + "/NorenWClientAPIV2",
+            "https://" + host + ":8443/NorenWClientAPIV2", "https://x." + host + "/NorenWClientAPIV2", baseUrl + "\\",
+            baseUrl + ";Other", baseUrl + "$x", baseUrl + "(x)", baseUrl + "..x", "'" + baseUrl + "'x",
+            "'" + baseUrl + "'/PlaceOrder", "'" + baseUrl + "'.x", "\"" + baseUrl + "\".ToString()", baseUrl + "\\\"x",
+            baseUrl + " " + host, "x" + baseUrl, "-" + baseUrl, "+" + baseUrl, "." + baseUrl,
+            // Only ASCII letter case and ASCII white space: a look-alike letter or a Unicode space is no ending.
+            "http\u017F" + baseUrl[5..], baseUrl + "\u00A0", baseUrl + "\u3000", baseUrl + "\u0085", baseUrl + "\u2028",
+        ];
+        foreach (string line in refused)
+        {
+            Assert.True(NamesPrivateHost(line), line);
+        }
+
+        List<string> problems = [];
+        Check(host, "file name", host, problems, [], false);
+        Assert.Single(problems);
+    }
+
     private static void Check(
         string relative, string where, string text, List<string> problems, HashSet<string> verified, bool secrets)
     {
@@ -305,7 +425,7 @@ public sealed class PublicTextTests
             }
         }
 
-        if (PrivateHost.IsMatch(text))
+        if (NamesPrivateHost(text))
         {
             problems.Add(relative + " " + where + ": names a non-production host");
         }

@@ -163,7 +163,7 @@ public sealed class ClientCoreTests
         };
         using var client = new TradeSmart("SYNTH01", options);
 
-        Assert.Equal("TradeSmart(client_id=SYNTH01)", client.ToString());
+        Assert.Equal("TradeSmart(client_id=SYNTH01, environment=production)", client.ToString());
         foreach (string text in (string[])[client.ToString(), options.ToString()])
         {
             Assert.DoesNotContain("synthetic-token-1234", text, StringComparison.Ordinal);
@@ -187,7 +187,7 @@ public sealed class ClientCoreTests
         using var client = new TradeSmart("SYNTH01", new TradeSmartOptions { Config = config });
 
         Assert.Equal("SYNTH01", client.ClientId);
-        Assert.Same(config, client.Config);
+        Assert.Equal(config with { Environment = TradeSmartEnvironment.Production }, client.Config);
     }
 
     // ------------------------------------------------------------------ FromEnv

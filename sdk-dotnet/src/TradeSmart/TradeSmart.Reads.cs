@@ -241,7 +241,7 @@ public sealed partial class TradeSmart
             cancellationToken).ConfigureAwait(false);
 
     /// <summary>
-    /// Intraday candles (<c>TPSeries</c>; client-side limit 100 per second, 1000 per minute), newest first. The docs'
+    /// Intraday candles (<c>TPSeries</c>; client-side limit 100 per second, 500 per minute), newest first. The docs'
     /// windows: NSE/BSE 360 days, MCX 70 days, NFO/BFO/CDS/BCD 65 days.
     /// </summary>
     /// <param name="exchange">The exchange (text converts in any case).</param>

@@ -4,7 +4,7 @@ The official .NET SDK for the [TradeSmart API V2](https://apidocs.tradesmartonli
 TradeSmart Fintech Securities Limited. Log in, read your account, find instruments, place and manage
 orders (GTT, OCO and sliced orders included), stream live prices, order updates and live option
 chains, compute option Greeks and analytics, log in with the `dnx TradeSmart.Tool login` command, and
-test against an offline broker, from .NET 10 or newer. Version **2.2.0**. **TradeSmart
+test against an offline broker, from .NET 10 or newer. Version **2.3.0**. **TradeSmart
 SDK behaviour 2.0 — full.**
 
 ## Install
@@ -21,8 +21,8 @@ No TradeSmart account yet? [Open one online](https://signup.tradesmartonline.in/
 
 ## Quick start
 
-Log in once a day (the token is valid until 06:00 IST) with `dnx TradeSmart.Tool login` (the Python,
-JavaScript and Java SDKs' login commands save the same login), or set `TRADESMART_CLIENT_ID` and
+Log in once a day (the token is valid until 06:00 IST) with `dnx TradeSmart.Tool login` (every
+TradeSmart SDK's login command saves the same login), or set `TRADESMART_CLIENT_ID` and
 `TRADESMART_ACCESS_TOKEN`
 ([details](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/getting-started.md#3-log-in-once-a-day)).
 Then:
@@ -35,13 +35,18 @@ Console.WriteLine((await client.ProfileAsync()).UserId);
 Console.WriteLine(client.Margins().Cash); // every method also has a blocking form
 ```
 
+Try it first in the
+[sandbox](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/sandbox.md)
+(TradeSmart's test environment): `dnx TradeSmart.Tool login --sandbox`.
+
 ## Next steps
 
 - **[Your first order in 10 minutes](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/getting-started.md)**:
   API access, login, and a first order placed, checked, modified and cancelled.
 - **[User guide](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/README.md)**:
-  orders, streaming, instruments, option Greeks and analytics, the login command, threads and UI
-  programs, errors, configuration, logging, testing with the offline broker and reference.
+  orders, streaming, instruments, option Greeks and analytics, the login command, the sandbox
+  (TradeSmart's test environment), threads and UI programs, errors, configuration, logging, testing
+  with the offline broker and reference.
 - **[Examples](https://github.com/trade-smart/TradeSmart-DotNet-SDK/tree/main/sdk-dotnet/examples)**:
   runnable programs.
 - **[`specifications/`](https://github.com/trade-smart/TradeSmart-DotNet-SDK/tree/main/specifications)**:

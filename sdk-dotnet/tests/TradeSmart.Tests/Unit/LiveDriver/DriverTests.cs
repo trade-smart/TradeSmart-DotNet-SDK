@@ -169,7 +169,7 @@ public sealed class DriverTests : IDisposable
         Assert.Equal(Driver.Ok, outcome.Status);
         string hello = Assert.Single(outcome.Lines);
         Assert.Equal(
-            "{\"hello\":{\"sdk\":\"dotnet\",\"version\":\"2.2.0\",\"environment\":\"uat\",\"client_id\":\""
+            "{\"hello\":{\"sdk\":\"dotnet\",\"version\":\"2.3.0\",\"environment\":\"uat\",\"client_id\":\""
             + broker.ClientId + "\",\"run\":\"" + Nonce + "\",\"protocol\":2}}",
             hello);
         Assert.Empty(broker.Requests);

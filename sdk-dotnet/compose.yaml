@@ -30,6 +30,7 @@
 #       # the opt-in read-only live suite (after a login); without the variable every live test is skipped
 #   docker compose run --rm dev dotnet build src/TradeSmart.Tool -c Release --no-restore   # once, for the login service:
 #   docker compose run --rm --service-ports login --client-id <ID>   # browser login (see the service)
+#   docker compose run --rm --service-ports login --sandbox --client-id <SANDBOX_ID>   # the sandbox
 # The live suite (tests/TradeSmart.LiveTests) and the AOT smoke test (tests/TradeSmart.AotSmoke) are not in
 # TradeSmart.slnx: no solution-level command runs them.
 # One test class (xUnit v3 on Microsoft.Testing.Platform; options after --):
@@ -77,7 +78,7 @@ x-sdk: &sdk
     - ..:/repo
     # The NuGet packages, shared by every service (filled by `deps`), never on the host.
     - nuget:/nuget
-    # Saved login, shared with the Python, JavaScript and Java SDKs' compose projects (same volume).
+    # Saved login, shared with the other TradeSmart SDKs' compose projects (same volume).
     - tradesmart-login:/root/.config/tradesmart
   working_dir: /repo/sdk-dotnet
   environment: *env
@@ -131,14 +132,26 @@ services:
   # Browser login from Docker with an automatic redirect. It runs the built tool, so build it first
   # (docker compose run --rm dev dotnet build src/TradeSmart.Tool -c Release --no-restore), then:
   #   docker compose run --rm --service-ports login --client-id <ID>
+  #   docker compose run --rm --service-ports login --sandbox --client-id <SANDBOX_ID>
   # The port is published on the host's loopback only (never 0.0.0.0); the redirect URL
   # registered with TradeSmart stays http://127.0.0.1:8080/callback. The login (and the keys it
   # saves, credentials.json, owner-only, not encrypted) goes to the tradesmart-login volume,
-  # shared with the Python, JavaScript and Java SDKs' compose projects; remove it with
+  # shared with the other TradeSmart SDKs' compose projects; remove it with
   #   docker compose run --rm dev dotnet src/TradeSmart.Tool/bin/Release/net10.0/TradeSmart.Tool.dll logout
-  # (add --forget-keys to remove the saved keys too).
+  # (add --forget-keys to remove the saved keys too; add --sandbox for the sandbox login).
   login:
     <<: [*sdk, *dotnet10]
+    # Its own block replaces the shared one (a YAML merge is shallow), so it merges every shared name back in, then
+    # adds the environment switch and the sandbox values (this service only; never the live suites or the driver).
+    # No sandbox token-file variable: a host path means nothing inside the container, whose volume holds both
+    # default token files.
+    environment:
+      <<: *env
+      TRADESMART_ENVIRONMENT:
+      TRADESMART_SANDBOX_CLIENT_ID:
+      TRADESMART_SANDBOX_APP_KEY:
+      TRADESMART_SANDBOX_SECRET_KEY:
+      TRADESMART_SANDBOX_ACCESS_TOKEN:
     ports:
       - "127.0.0.1:8080:8080"
     entrypoint: ["dotnet", "src/TradeSmart.Tool/bin/Release/net10.0/TradeSmart.Tool.dll", "login", "--listen-host", "0.0.0.0"]

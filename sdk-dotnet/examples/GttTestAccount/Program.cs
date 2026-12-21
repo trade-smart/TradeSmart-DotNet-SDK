@@ -6,6 +6,10 @@
 //
 // A GTT whose condition is already true fires at once and places a real order: the trigger here is
 // computed from the last price. A LIMIT order, never MARKET.
+//
+// Try it in the sandbox first (TradeSmart's test environment, not your live account): run
+// `dnx TradeSmart.Tool login --sandbox` once, then run this with TRADESMART_ENVIRONMENT=sandbox set in the
+// same shell (see docs/sandbox.md). The first line it prints names the environment.
 using TradeSmartOnline.Sdk;
 using TradeSmartOnline.Sdk.Enums;
 using TradeSmartOnline.Sdk.Errors;
@@ -14,6 +18,8 @@ using TradeSmartOnline.Sdk.Params;
 
 bool place = args.Contains("--place");
 await using var client = TradeSmart.FromEnv();
+// Before anything is sent: which account the order goes to.
+Console.WriteLine($"Environment: {client.Environment} (REST {client.Config.BaseUrl})");
 var quote = await client.QuoteAsync(Exchange.NSE, "1660"); // ITC-EQ's NSE token
 if (quote.LastPrice is not { } last || quote.TickSize is not { } tick)
 {

@@ -107,7 +107,7 @@ public sealed class StreamFactoriesTests
     {
         using var stream = new TradeSmartStream("CLIENT9", "synthetic-secret-token");
 
-        Assert.Equal("TradeSmartStream(client_id=CLIENT9, state=DISCONNECTED)", stream.ToString());
+        Assert.Equal("TradeSmartStream(client_id=CLIENT9, environment=production, state=DISCONNECTED)", stream.ToString());
     }
 
     [Fact]

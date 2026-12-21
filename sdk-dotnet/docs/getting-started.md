@@ -4,9 +4,17 @@ A step-by-step path with the TradeSmart SDK for .NET: get API access, add the pa
 a first call, find an instrument, and place, check, modify and cancel one order.
 
 Trading involves real money. Every code block that places, modifies or cancels an order changes your
-real account: run those only on a test account, or with prices far from the market as shown here.
+real account: run those only on the sandbox (or a test account), or with prices far from the market as
+shown here.
 Blocks that only read are marked "read-only". Every C# block on this page is a whole program: paste
 it into the `Program.cs` of a console project (`dotnet new console`) that references the package.
+
+> **Try it in the sandbox first?** TradeSmart runs a sandbox, a test environment that is not your live
+> account. Get sandbox access (it replaces step 1), log in with `dnx TradeSmart.Tool login --sandbox`
+> (instead of step 3), and build each client with
+> `TradeSmart.FromEnv(new ClientConfig { Environment = TradeSmartEnvironment.Sandbox })`; the other steps
+> then work unchanged. Check that `client.Environment` prints `Sandbox` before step 6. See
+> [The sandbox](sandbox.md).
 
 ## 1. Get API access
 
@@ -50,7 +58,7 @@ The package depends on `Microsoft.Extensions.Logging.Abstractions` only. Check t
 ```csharp
 using TradeSmartOnline.Sdk;
 
-Console.WriteLine(SdkVersion.Version); // 2.2.0
+Console.WriteLine(SdkVersion.Version); // 2.3.0
 ```
 
 ## 3. Log in once a day
@@ -80,6 +88,8 @@ The TradeSmart SDKs share one saved login, so the login command of any of them s
 | Python | `python -m tradesmart login` |
 | JavaScript | `npx tradesmart login` |
 | Java | `java -jar tradesmart-<version>.jar login` |
+| Go | `go run github.com/trade-smart/TradeSmart-Go-SDK/v2/cmd/tradesmart@<version> login` (or `tradesmart login` after `go install`) |
+| Rust | `tradesmart login` (after `cargo install tradesmart-cli`) |
 
 Other ways to supply credentials:
 
@@ -157,7 +167,7 @@ if (sbin?.Token is { } token)
 
 ## 6. Place your first order, safely
 
-**This places a real order.** Use a test account. The order below is a one-share LIMIT buy at a price
+**This places a real order.** Use the sandbox (or a test account). The order below is a one-share LIMIT buy at a price
 far below the market, so it should rest unfilled. TradeSmart does not accept MARKET orders from the
 API. Prices must be on the instrument's tick grid: `Prices.RoundToTick` rounds a price to it.
 
@@ -272,6 +282,10 @@ await stream.SubscribeOrdersAsync();
 await Task.Delay(TimeSpan.FromSeconds(30));
 await stream.StopAsync();
 ```
+
+In the sandbox, build the stream with `TradeSmartStream.FromClient(client)` from your sandbox client, or
+pass it the same config: a bare `FromEnv()` gives a production stream unless
+`TRADESMART_ENVIRONMENT=sandbox` is set where it runs. `stream.Environment` tells you which.
 
 ## 10. If something goes wrong
 

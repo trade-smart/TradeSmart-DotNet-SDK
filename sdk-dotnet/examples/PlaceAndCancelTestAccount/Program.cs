@@ -5,6 +5,10 @@
 //
 // The price is 30% below the last price, rounded to the tick, so the order should rest unfilled. It
 // is never a MARKET order. An unknown outcome is reconciled by the order's tag, never by sending again.
+//
+// Try it in the sandbox first (TradeSmart's test environment, not your live account): run
+// `dnx TradeSmart.Tool login --sandbox` once, then run this with TRADESMART_ENVIRONMENT=sandbox set in the
+// same shell (see docs/sandbox.md). The first line it prints names the environment.
 using TradeSmartOnline.Sdk;
 using TradeSmartOnline.Sdk.Enums;
 using TradeSmartOnline.Sdk.Errors;
@@ -15,6 +19,8 @@ const string Token = "3045"; // SBIN-EQ's NSE token
 bool place = args.Contains("--place");
 
 await using var client = TradeSmart.FromEnv();
+// Before anything is sent: which account the order goes to.
+Console.WriteLine($"Environment: {client.Environment} (REST {client.Config.BaseUrl})");
 var quote = await client.QuoteAsync(Exchange.NSE, Token);
 if (quote.LastPrice is not { } last || quote.TickSize is not { } tick)
 {

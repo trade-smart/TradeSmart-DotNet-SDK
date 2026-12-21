@@ -118,6 +118,13 @@ outcome is always reported.
   an object initializer cannot run checks. `ClientConfig.Validate()` checks one yourself.
 - **Environment values** (and `APPDATA`, `XDG_CONFIG_HOME`) that hold only whitespace count as unset;
   Python treats only an empty value so.
+- **The sandbox setting is a nullable enum.** The contract's `environment` setting is
+  `ClientConfig.Environment`, a `TradeSmartEnvironment?` (`Production` or `Sandbox`; `null` is "not
+  set"), not text. `ClientConfig.FromDictionary` takes the contract's key `environment` as the text
+  `production` or `sandbox` (or a `TradeSmartEnvironment`). A client or stream reports it as
+  `Environment`, and a stream built with `TradeSmartStream.FromClient(client, options)` whose
+  configuration names the other environment than the client's is a `ConfigurationException`. The
+  sandbox's login command is `dnx TradeSmart.Tool login --sandbox`.
 
 ## The saved login
 
@@ -242,6 +249,9 @@ that a damaged or hostile response (or a proxy that rewrites one) cannot exhaust
 - **An inbound message is capped at 1 MiB**, fixed: a larger one is not read, a Warning gives its size,
   and the connection is dropped and reconnected (Python's WebSocket library has the same default
   limit; there is no setting).
+- **A close frame without a status code is logged as a normal close (code 1000)**, with the hint about a
+  second stream of the login, where the other SDKs log `WebSocket connection lost; reconnecting`:
+  .NET's `ClientWebSocket` reports both as 1000.
 
 ## Greeks and analytics
 

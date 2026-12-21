@@ -7,7 +7,7 @@ public sealed class VersionTests
     [Fact]
     public void VersionIsTheReleaseVersion()
     {
-        Assert.Equal("2.2.0", SdkVersion.Version);
+        Assert.Equal("2.3.0", SdkVersion.Version);
     }
 
     [Fact]

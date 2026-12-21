@@ -28,14 +28,14 @@ runtime dependencies). Check a file with the [GitHub CLI](https://cli.github.com
 `--signer-workflow` makes sure the release workflow itself attested it, not another workflow:
 
 ```bash
-gh attestation verify TradeSmart.2.2.0.nupkg --repo trade-smart/TradeSmart-DotNet-SDK --signer-workflow trade-smart/TradeSmart-DotNet-SDK/.github/workflows/dotnet-release.yml
+gh attestation verify TradeSmart.2.3.0.nupkg --repo trade-smart/TradeSmart-DotNet-SDK --signer-workflow trade-smart/TradeSmart-DotNet-SDK/.github/workflows/dotnet-release.yml
 ```
 
 nuget.org adds its own repository signature to every package it serves, which changes the package's
 bytes but not the assemblies inside it. For a package downloaded from nuget.org, verify the assembly:
 
 ```bash
-unzip -p tradesmart.2.2.0.nupkg lib/net10.0/TradeSmart.dll > TradeSmart.dll
+unzip -p tradesmart.2.3.0.nupkg lib/net10.0/TradeSmart.dll > TradeSmart.dll
 gh attestation verify TradeSmart.dll --repo trade-smart/TradeSmart-DotNet-SDK --signer-workflow trade-smart/TradeSmart-DotNet-SDK/.github/workflows/dotnet-release.yml
 ```
 

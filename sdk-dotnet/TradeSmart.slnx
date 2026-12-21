@@ -18,6 +18,7 @@
     <Project Path="examples/OfflineBroker/OfflineBroker.csproj" />
     <Project Path="examples/PlaceAndCancelTestAccount/PlaceAndCancelTestAccount.csproj" />
     <Project Path="examples/ReadAccount/ReadAccount.csproj" />
+    <Project Path="examples/SandboxCheck/SandboxCheck.csproj" />
     <Project Path="examples/SlicedOrderTestAccount/SlicedOrderTestAccount.csproj" />
     <Project Path="examples/StreamTouchline/StreamTouchline.csproj" />
     <Project Path="examples/UiPattern/UiPattern.csproj" />

@@ -2049,7 +2049,7 @@ TradeSmartOnline.Sdk.Models.UserDetails.UserDetails() -> void
 TradeSmartOnline.Sdk.Models.UserDetails.UserId.get -> string?
 TradeSmartOnline.Sdk.Models.UserDetails.UserId.init -> void
 TradeSmartOnline.Sdk.SdkVersion
-const TradeSmartOnline.Sdk.SdkVersion.Version = "2.2.0" -> string!
+const TradeSmartOnline.Sdk.SdkVersion.Version = "2.3.0" -> string!
 TradeSmartOnline.Sdk.Streaming.StreamState
 TradeSmartOnline.Sdk.Streaming.StreamState.AUTHENTICATING = 2 -> TradeSmartOnline.Sdk.Streaming.StreamState
 TradeSmartOnline.Sdk.Streaming.StreamState.CLOSED = 5 -> TradeSmartOnline.Sdk.Streaming.StreamState
@@ -3133,3 +3133,14 @@ override TradeSmartOnline.Sdk.Params.OptionGreeksParams.GetHashCode() -> int
 override TradeSmartOnline.Sdk.Params.OptionGreeksParams.ToString() -> string!
 static TradeSmartOnline.Sdk.Params.OptionGreeksParams.operator !=(TradeSmartOnline.Sdk.Params.OptionGreeksParams? left, TradeSmartOnline.Sdk.Params.OptionGreeksParams? right) -> bool
 static TradeSmartOnline.Sdk.Params.OptionGreeksParams.operator ==(TradeSmartOnline.Sdk.Params.OptionGreeksParams? left, TradeSmartOnline.Sdk.Params.OptionGreeksParams? right) -> bool
+const TradeSmartOnline.Sdk.ClientConfig.SandboxBaseUrl = "https://kambala-uat.tradesmartonline.in/NorenWClientAPIV2" -> string!
+const TradeSmartOnline.Sdk.ClientConfig.SandboxWsUrl = "wss://kambala-uat.tradesmartonline.in/NorenWSAPIExtra/" -> string!
+const TradeSmartOnline.Sdk.ClientConfig.SandboxAuthorizeUrl = "https://kambala-uat.tradesmartonline.in/OAuthlogin/authorize/oauth" -> string!
+const TradeSmartOnline.Sdk.ClientConfig.SandboxScriptMasterBaseUrl = "https://v2api.tradesmartonline.in" -> string!
+TradeSmartOnline.Sdk.ClientConfig.Environment.get -> TradeSmartOnline.Sdk.TradeSmartEnvironment?
+TradeSmartOnline.Sdk.ClientConfig.Environment.init -> void
+TradeSmartOnline.Sdk.TradeSmart.Environment.get -> TradeSmartOnline.Sdk.TradeSmartEnvironment
+TradeSmartOnline.Sdk.Streaming.TradeSmartStream.Environment.get -> TradeSmartOnline.Sdk.TradeSmartEnvironment
+TradeSmartOnline.Sdk.TradeSmartEnvironment
+TradeSmartOnline.Sdk.TradeSmartEnvironment.Production = 0 -> TradeSmartOnline.Sdk.TradeSmartEnvironment
+TradeSmartOnline.Sdk.TradeSmartEnvironment.Sandbox = 1 -> TradeSmartOnline.Sdk.TradeSmartEnvironment

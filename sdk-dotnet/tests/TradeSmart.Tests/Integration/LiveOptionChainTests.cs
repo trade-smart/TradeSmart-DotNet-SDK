@@ -691,6 +691,8 @@ public sealed class LiveOptionChainTests
             "NIFTY",
             new OptionChainParams { Strike = 25000, Count = 1, Updated = (_, _) => throw new InvalidOperationException("synthetic") });
         StreamHarness.WaitUntil(() => ErrorCount(errors) >= 1, "the handler's error");
+        // Every contract is acknowledged before the price below: a later acknowledgement would overwrite it.
+        StreamHarness.WaitUntil(() => chain.Rows().All(r => r.LastPrice is not null), "the acknowledgements");
 
         string ce = Token(25050, "CE");
         c.H.SendAndWaitRead(peer, "{\"t\":\"tf\",\"e\":\"NFO\",\"tk\":\"" + ce + "\",\"lp\":\"4.40\"}");

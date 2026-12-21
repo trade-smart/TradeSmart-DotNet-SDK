@@ -2,8 +2,8 @@
 
 The NuGet package `TradeSmart.Tool` is a .NET tool, command `tradesmart`, that logs you in once a day
 and saves the day's access token, so that `TradeSmart.FromEnv()` finds it. It writes the same files
-as the Python SDK's `python -m tradesmart login`, the JavaScript SDK's `npx tradesmart login` and the
-Java SDK's `java -jar tradesmart-<version>.jar login`: the same folder, names and format, so one
+as the login command of every other TradeSmart SDK (Python `python -m tradesmart login`, JavaScript
+`npx tradesmart login`, Java `java -jar tradesmart-<version>.jar login`, Go and Rust `tradesmart login`): the same folder, names and format, so one
 login serves every SDK.
 
 Run it without installing anything (`dnx` comes with the .NET 10 SDK and later; the tool runs on
@@ -29,6 +29,16 @@ The tool's messages name it `dnx TradeSmart.Tool`, which works either way. The t
 You need your Client ID, the App Key and the Secret Key of your API app, and
 `http://127.0.0.1:8080/callback` registered as the Redirect URL
 ([Get API access](getting-started.md#1-get-api-access)).
+
+## The sandbox
+
+`--sandbox` (on `login`, `token-path` and `logout`; or `TRADESMART_ENVIRONMENT=sandbox`) works against
+TradeSmart's sandbox instead of your live account: its login page, `sandbox-token.json`,
+`sandbox-credentials.json` and only the `TRADESMART_SANDBOX_*` variables. It never saves over or removes
+a production login, and the other way round. The command's first line says `SANDBOX: ...`, and a first
+login with no saved keys shows how to ask TradeSmart for sandbox access instead of the account-opening
+line. `--sandbox` together with `TRADESMART_ENVIRONMENT=production` is a usage error (exit code `2`).
+See [The sandbox](sandbox.md).
 
 ## What `login` does
 
@@ -65,10 +75,11 @@ what you type is not hidden and reads plain lines.
 
 | Option | Applies to | What it does |
 | --- | --- | --- |
-| `--token-file PATH` | all | Use this token file instead of `TRADESMART_TOKEN_FILE` or the per-user default |
-| `--client-id ID` | login | Your Client ID (else `TRADESMART_CLIENT_ID`, else a prompt) |
+| `--token-file PATH` | all | Use this token file instead of `TRADESMART_TOKEN_FILE` (`TRADESMART_SANDBOX_TOKEN_FILE` with `--sandbox`) or the per-user default |
+| `--sandbox` | all | Use the TradeSmart sandbox, not your live account: its login page, token file, saved keys and variables |
+| `--client-id ID` | login | Your Client ID (else `TRADESMART_CLIENT_ID`, with `--sandbox` `TRADESMART_SANDBOX_CLIENT_ID`, else a prompt) |
 | `--client-id ID` | logout | Only with `--forget-keys` (else a usage error): forget only this Client ID's keys. No environment variable or prompt is read |
-| `--app-key KEY` | login | Your App Key. Prefer `TRADESMART_APP_KEY` or the prompt: command-line arguments are visible to other local users |
+| `--app-key KEY` | login | Your App Key. Prefer `TRADESMART_APP_KEY` (`TRADESMART_SANDBOX_APP_KEY` with `--sandbox`) or the prompt: command-line arguments are visible to other local users |
 | `--port PORT` | login | The port of the redirect URL (1 to 65535, default 8080); it must match the registered Redirect URL |
 | `--listen-host IP` | login | The IPv4 address the callback server binds (default `127.0.0.1`); see Docker below |
 | `--no-browser` | login | Do not open a browser or listen: print the URL and ask for the code |
@@ -76,7 +87,7 @@ what you type is not hidden and reads plain lines.
 | `--forget-keys` | logout | Also remove the saved keys: of `--client-id` only, or of every Client ID without it |
 
 Options take `--option VALUE` or `--option=VALUE`. The Secret Key comes only from
-`TRADESMART_SECRET_KEY`, the saved keys or the no-echo prompt, never from an option. `--listen-host`
+`TRADESMART_SECRET_KEY` (`TRADESMART_SANDBOX_SECRET_KEY` with `--sandbox`), the saved keys or the no-echo prompt, never from an option. `--listen-host`
 accepts IPv4 addresses only: an IPv6 address or a host name is a usage error (exit code `2`). Whatever
 address the callback server binds, the Redirect URL the command uses stays
 `http://127.0.0.1:<port>/callback`; an address other than a loopback one prints a warning.
@@ -125,8 +136,8 @@ Key per Client ID.
 - **Keys changed on the dashboard?** A login with outdated saved keys fails; the command says the
   saved keys were used and shows the command that forgets them. Run it and log in again.
 - **A damaged or unknown `credentials.json`** stops the login (exit code `2`) before any request,
-  with a message naming the file, never its content, and the file is never overwritten. Entries the
-  Python, JavaScript or Java SDK wrote are read the same way and kept unchanged when the command saves
+  with a message naming the file, never its content, and the file is never overwritten. Entries another
+  TradeSmart SDK wrote are read the same way and kept unchanged when the command saves
   keys. A `credentials.json` that is a link to another environment's keys file
   (`*-credentials.json`) is refused. A `credentials.json` that is a link to another `credentials.json`
   is read through the link, but the next save replaces the link with a regular file (the linked file
@@ -151,8 +162,28 @@ docker compose run --rm --service-ports login --client-id YOUR_CLIENT_ID
 
 Inside the container the callback server listens on `0.0.0.0` (`--listen-host`) so the published
 port reaches it; the Redirect URL stays `http://127.0.0.1:8080/callback`. The service keeps the login
-(and the saved keys) in the `tradesmart-login` volume, shared with the Python, JavaScript and Java
-SDKs' compose projects. The container has no browser: open the URL it prints on your computer.
+(and the saved keys) in the `tradesmart-login` volume, shared with the compose projects of the other TradeSmart
+SDKs. The container has no browser: open the URL it prints on your computer.
+
+For the [sandbox](sandbox.md), add `--sandbox` (with your sandbox user id):
+
+```bash
+docker compose run --rm --service-ports login --sandbox --client-id YOUR_SANDBOX_USER_ID
+```
+
+The container sees only the variables the compose file passes to it; the `login` service passes
+`TRADESMART_ENVIRONMENT` and the sandbox variables (`TRADESMART_SANDBOX_CLIENT_ID`,
+`TRADESMART_SANDBOX_APP_KEY`, `TRADESMART_SANDBOX_SECRET_KEY`, `TRADESMART_SANDBOX_ACCESS_TOKEN`) when
+they are set on your machine, so a `TRADESMART_ENVIRONMENT=sandbox` there selects the sandbox in the
+`login` service too. A token-file variable names a path inside the container, so leave
+`TRADESMART_TOKEN_FILE` and `TRADESMART_SANDBOX_TOKEN_FILE` unset for the Docker login (the volume holds
+both default files). The command asks for the sandbox App Key and Secret Key; its first line says
+`SANDBOX:` when it runs in the sandbox.
+
+Only the `login` service passes `TRADESMART_ENVIRONMENT` and the sandbox variables. In the other
+services (`dev`, `live`, ...), select the sandbox in the config (`ClientConfig.Environment`), pass
+`--sandbox` to `logout` and `token-path`, or add `-e TRADESMART_ENVIRONMENT` (and the sandbox variables,
+such as `-e TRADESMART_SANDBOX_CLIENT_ID`) to `docker compose run`.
 
 ## Known limits
 

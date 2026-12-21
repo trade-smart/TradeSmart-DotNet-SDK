@@ -372,7 +372,7 @@ public sealed class StreamProtocolTests
     [Fact]
     public void TheSocketSendsNoProtocolPingsAndTheSdkUserAgent()
     {
-        using ClientWebSocket socket = Connection.CreateSocket("tradesmart-dotnet/2.2.0");
+        using ClientWebSocket socket = Connection.CreateSocket("tradesmart-dotnet/2.3.0");
 
         Assert.Equal(TimeSpan.Zero, socket.Options.KeepAliveInterval);
     }

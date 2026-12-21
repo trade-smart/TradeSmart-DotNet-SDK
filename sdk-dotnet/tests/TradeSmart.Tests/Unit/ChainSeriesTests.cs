@@ -139,22 +139,6 @@ public sealed class ChainSeriesTests
     }
 
     [Fact]
-    public void OnBfoTheMessagePointsAtBsxopt()
-    {
-        RowCache.Index index = Index(
-            Option("BFO", "BSXOPT", "03-DEC-2026", "CE", "82000", "1"),
-            Option("BFO", "BANKEX", "03-DEC-2026", "CE", "60000", "2"));
-
-        ArgumentException e = Assert.Throws<ArgumentException>(
-            () => ChainWindow.SeriesContracts(index, "BFO", "SENSEX", null, Now()));
-
-        Assert.Equal(
-            "no option contracts for symbol \"SENSEX\" on BFO expiring the nearest unexpired expiry"
-                + "; no option symbol of BFO starts with \"S\"; on BFO the SENSEX options are filed under Symbol BSXOPT",
-            e.Message);
-    }
-
-    [Fact]
     public void AtMostFiveSimilarSymbolsAreListedSorted()
     {
         RowCache.Index index = Index(

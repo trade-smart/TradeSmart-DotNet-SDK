@@ -4,14 +4,15 @@ TradeSmart's official SDK for the [TradeSmart API V2](https://apidocs.tradesmart
 .NET 10 or newer (C#, F# and Visual Basic). Log in once a day, read your account, find instruments,
 place and manage orders, and stream live prices and order updates.
 
-> **Version 2.2.0. TradeSmart SDK behaviour 2.0 — full.** Everything the shared behaviour
+> **Version 2.3.0. TradeSmart SDK behaviour 2.0 — full.** Everything the shared behaviour
 > contract describes is implemented and passes the shared conformance vectors (every file, each case
 > C# can express): REST calls, orders with GTT and OCO, sliced orders, the script master, the live
 > stream and live option chains, option Greeks and analytics, the `dnx TradeSmart.Tool login` command
 > and an offline broker for tests.
 > Trading involves real money: read the
 > [Orders guide](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/orders.md)
-> before sending anything that changes state.
+> before sending anything that changes state, and try your program in the
+> [sandbox](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/sandbox.md) first.
 
 ## What you get
 
@@ -31,6 +32,9 @@ place and manage orders, and stream live prices and order updates.
   buildup.
 - **A login command:** `dnx TradeSmart.Tool login` logs you in once a day and saves the token where
   `TradeSmart.FromEnv()` finds it.
+- **The sandbox:** one switch (`ClientConfig.Environment = TradeSmartEnvironment.Sandbox` or
+  `TRADESMART_ENVIRONMENT=sandbox`) runs the same program against TradeSmart's test environment,
+  with its own login (`login --sandbox`), files and variables.
 - **An offline broker for tests:** a local TradeSmart inside your test, REST and stream, with failure
   drills: test a strategy with the real client, no account or network.
 - **Exact numbers:** prices and money are `decimal`, never `double`; no number in a response is read
@@ -61,8 +65,7 @@ run without installing anything:
 dnx TradeSmart.Tool login
 ```
 
-It saves the login that every TradeSmart SDK shares (the Python, JavaScript and Java SDKs' login
-commands serve .NET too); or set `TRADESMART_CLIENT_ID` and `TRADESMART_ACCESS_TOKEN` in the
+It saves the login that every TradeSmart SDK shares (the login command of every TradeSmart SDK serves .NET too); or set `TRADESMART_CLIENT_ID` and `TRADESMART_ACCESS_TOKEN` in the
 environment
 ([The login command](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/login.md)).
 Then:
@@ -148,6 +151,7 @@ API access, install, login, and a first order placed, checked, modified and canc
 | [Option Greeks](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/greeks.md) | IV and Greeks from the SDK's quotes, and the pure pricing functions |
 | [Option analytics](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/analytics.md) | Live chains with Greeks, chain snapshots, PCR, max pain, buildup |
 | [The login command](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/login.md) | `dnx TradeSmart.Tool login`, the saved login and saved keys |
+| [The sandbox](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/sandbox.md) | TradeSmart's test environment: get access, log in with `--sandbox`, switch your code, go live |
 | [Errors](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/errors.md) | The exception tree and troubleshooting |
 | [Configuration](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/configuration.md) | Settings, environment variables, rate limits, retries, connections |
 | [Threads, UI programs and cancellation](https://github.com/trade-smart/TradeSmart-DotNet-SDK/blob/main/sdk-dotnet/docs/threads-and-cancellation.md) | `CancellationToken`, timeouts, WinForms and WPF, the SDK's threads |
